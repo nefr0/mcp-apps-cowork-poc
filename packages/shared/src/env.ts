@@ -7,6 +7,8 @@ export interface Env {
   service: Service;
   nodeEnv: string;
   production: boolean;
+  /** Listen address. HOST, default 127.0.0.1. */
+  host: string;
   port: number;
   publicWebUrl: string;
   publicMcpUrl: string;
@@ -146,6 +148,7 @@ export function loadEnv(service: Service, source: EnvSource = process.env): Env 
     service,
     nodeEnv,
     production,
+    host: reader.optional("HOST") ?? "127.0.0.1",
     port: parseInteger("PORT", reader.optional("PORT"), DEFAULT_PORTS[service]),
     publicWebUrl,
     publicMcpUrl,
