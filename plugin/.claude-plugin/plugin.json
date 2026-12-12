@@ -1,0 +1,10 @@
+{
+  "name": "sales-console-poc",
+  "displayName": "Sales Console (POC)",
+  "version": "0.1.0",
+  "description": "Interactive sales console MCP App: open a dashboard, filter and query sales data, and save snapshots from Claude.",
+  "author": {
+    "name": "nefr0"
+  },
+  "license": "MIT"
+}
