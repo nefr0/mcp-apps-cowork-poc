@@ -1,4 +1,4 @@
-import type { Transport } from "@poc/shared";
+import type { Transport } from "@poc/shared/browser";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { configureApi } from "./data/api";

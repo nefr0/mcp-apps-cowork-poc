@@ -1,4 +1,4 @@
-import type { Transport, TransportInit } from "@poc/shared";
+import type { Transport, TransportInit } from "@poc/shared/browser";
 import { getDefaultPkce, type PkceAuth } from "./pkce";
 
 /** Website opened directly in a browser: own PKCE login, no host bridge. */

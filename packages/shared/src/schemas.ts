@@ -83,13 +83,21 @@ export type Product = z.infer<typeof Product>;
 export const Me = z.object({ sub: z.string(), name: z.string() });
 export type Me = z.infer<typeof Me>;
 
-export const ApplyInput = z.object({ filters: Filters });
+export const ApplyInput = z.object({
+  filters: Filters,
+  /** Scenario growth applied to matched revenue, in percent. */
+  growth_pct: z.number().min(-100).max(1000).optional(),
+});
 export type ApplyInput = z.infer<typeof ApplyInput>;
 
 export const ApplyResult = z.object({
   status: z.string(),
   filters: Filters,
   matched: z.number().int(),
+  revenue: z.number(),
+  avg_order: z.number(),
+  growth_pct: z.number(),
+  projected_revenue: z.number(),
 });
 export type ApplyResult = z.infer<typeof ApplyResult>;
 
@@ -102,6 +110,9 @@ export const LinkPoll = z.object({
   exp: z.number().optional(),
 });
 export type LinkPoll = z.infer<typeof LinkPoll>;
+
+/** Scopes the auth server supports; the MCP PRM advertises the same list. */
+export const OIDC_SCOPES = ["openid", "profile", "offline_access"] as const;
 
 export const UI_STAGES = ["shell_ready", "site_loaded", "authed", "data_ready"] as const;
 export const Stage = z.enum(UI_STAGES);
@@ -190,6 +201,8 @@ export const QuerySalesDataResult = z.object({
   rows: z.array(Order).optional(),
   total: z.number().int().optional(),
   stats: Stats.optional(),
+  /** Error cause when status is "error". */
+  message: z.string().optional(),
 });
 export type QuerySalesDataResult = z.infer<typeof QuerySalesDataResult>;
 
@@ -197,8 +210,10 @@ export type QuerySalesDataResult = z.infer<typeof QuerySalesDataResult>;
 export const SetUiFiltersInput = Filters.extend({ apply: z.boolean().optional() });
 export type SetUiFiltersInput = z.infer<typeof SetUiFiltersInput>;
 export const SetUiFiltersResult = z.object({
-  status: z.enum(["applied", "no_active_view", "timeout"]),
+  status: z.enum(["applied", "failed", "no_active_view", "timeout"]),
   state: UiState.optional(),
+  /** Error cause when status is "failed". */
+  message: z.string().optional(),
 });
 export type SetUiFiltersResult = z.infer<typeof SetUiFiltersResult>;
 
@@ -221,6 +236,8 @@ export type GetAssetFetchLogInput = z.infer<typeof GetAssetFetchLogInput>;
 export const GetAssetFetchLogResult = z.object({
   status: z.string(),
   entries: z.array(z.record(z.string(), z.unknown())),
+  /** Error cause when status is "error". */
+  message: z.string().optional(),
 });
 export type GetAssetFetchLogResult = z.infer<typeof GetAssetFetchLogResult>;
 
@@ -228,7 +245,8 @@ export type GetAssetFetchLogResult = z.infer<typeof GetAssetFetchLogResult>;
 export const ReportUiReadyInput = z.object({
   open_id: OpenId,
   viewId: z.string(),
-  status: z.enum(["ready", "failed"]),
+  /** "pending" records progress (stage) without resolving the open. */
+  status: z.enum(["pending", "ready", "failed"]),
   stage: z.string(),
   reason: z.string().optional(),
   ancestorOrigins: z.array(z.string()).optional(),

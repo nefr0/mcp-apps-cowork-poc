@@ -1,4 +1,4 @@
-import type { Stats } from "@poc/shared";
+import type { Stats } from "@poc/shared/browser";
 
 export interface CalcResult {
   /** Percent change of the latest month against the one before, or null with fewer than two months. */

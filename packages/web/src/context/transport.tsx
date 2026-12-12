@@ -1,4 +1,4 @@
-import type { Transport } from "@poc/shared";
+import type { Transport } from "@poc/shared/browser";
 import { createContext, useContext, type ReactNode } from "react";
 
 const TransportContext = createContext<Transport | null>(null);

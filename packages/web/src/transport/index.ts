@@ -1,4 +1,4 @@
-import type { Transport, TransportMode } from "@poc/shared";
+import type { Transport, TransportMode } from "@poc/shared/browser";
 import { webConfig } from "./config";
 import { createFrameTransport } from "./frame";
 import { createInlineTransport } from "./inline";

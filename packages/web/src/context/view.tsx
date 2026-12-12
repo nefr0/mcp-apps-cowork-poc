@@ -1,4 +1,4 @@
-import type { Filters } from "@poc/shared";
+import type { Filters } from "@poc/shared/browser";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 export const FILTER_KEYS = ["region", "category", "status", "date_from", "date_to"] as const;

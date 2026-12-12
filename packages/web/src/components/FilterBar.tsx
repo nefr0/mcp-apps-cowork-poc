@@ -1,4 +1,4 @@
-import { Category, OrderStatus, Region, type Filters } from "@poc/shared";
+import { Category, OrderStatus, Region, type Filters } from "@poc/shared/browser";
 import type { ChangeEvent, FormEvent } from "react";
 import { useTransport } from "../context/transport";
 import { useView } from "../context/view";

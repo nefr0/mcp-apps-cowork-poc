@@ -1,5 +1,5 @@
 import { App } from "@modelcontextprotocol/ext-apps";
-import { parseEnvelope, type BridgeEnvelope } from "@poc/shared";
+import { parseEnvelope, type BridgeEnvelope } from "@poc/shared/browser";
 import { BridgeRelay, type ShellStatus } from "./bridge-relay";
 import { createInlineChannel, mountInline } from "./inline";
 import { renderStatus } from "./status-strip";

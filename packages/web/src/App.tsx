@@ -1,4 +1,4 @@
-import type { Transport, TransportInit } from "@poc/shared";
+import type { Transport, TransportInit } from "@poc/shared/browser";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, useState } from "react";
 import { BrowserRouter, MemoryRouter, Route, Routes } from "react-router";

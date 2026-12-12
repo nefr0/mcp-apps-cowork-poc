@@ -109,12 +109,12 @@ describe("createCoordinator", () => {
     await expect(result).resolves.toEqual({ status: "applied", state: { region: "emea" } });
   });
 
-  it("ack with ok false still settles the command with view state", async () => {
+  it("ack with ok false settles the command as failed with the view error", async () => {
     readyView(coordinator);
     const result = coordinator.enqueue(SUB, { kind: "apply" }, 10_000);
     const [command] = await coordinator.poll(SUB, "view-1", 0);
     coordinator.ack(SUB, { viewId: "view-1", command_id: command?.id ?? "", ok: false, state: { error: "bad" } });
-    await expect(result).resolves.toEqual({ status: "applied", state: { error: "bad" } });
+    await expect(result).resolves.toEqual({ status: "failed", state: { error: "bad" }, message: "bad" });
   });
 
   it("enqueue times out without ack and drops the queued command", async () => {

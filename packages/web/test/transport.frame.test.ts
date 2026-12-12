@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeEnvelope, type BridgeEnvelope } from "@poc/shared";
+import { makeEnvelope, type BridgeEnvelope } from "@poc/shared/browser";
 import { createFrameTransport } from "../src/transport/frame";
 import { createInlineChannel, type InlineBridge } from "../src/transport/inline";
 import { createBridgeTransport } from "../src/transport/frame";
@@ -11,7 +11,10 @@ const WEB = "https://web.example";
 
 function fakeParent() {
   const posted: Array<{ data: BridgeEnvelope; origin: string }> = [];
-  const target = { postMessage: (data: BridgeEnvelope, origin: string) => posted.push({ data, origin }) };
+  const postMessage = (data: BridgeEnvelope, origin: string): void => {
+    posted.push({ data, origin });
+  };
+  const target = { postMessage } as unknown as Pick<Window, "postMessage">;
   return { posted, target };
 }
 

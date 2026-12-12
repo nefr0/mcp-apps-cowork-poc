@@ -11,7 +11,7 @@ import {
   type StateEventKind,
   type Stats,
   type Transport,
-} from "@poc/shared";
+} from "@poc/shared/browser";
 import { keepPreviousData, queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { useTransport } from "../context/transport";
 
@@ -121,8 +121,8 @@ export function useStats(filters: Filters, metric: Metric, groupBy?: GroupBy) {
   return useQuery(statsQuery(useTransport(), filters, metric, groupBy));
 }
 
-export async function postApply(transport: Transport, filters: Filters): Promise<ApplyResult> {
-  const body: ApplyInput = { filters };
+export async function postApply(transport: Transport, filters: Filters, growthPct?: number): Promise<ApplyResult> {
+  const body: ApplyInput = growthPct === undefined ? { filters } : { filters, growth_pct: growthPct };
   const result = await request<ApplyResult>(transport, "/api/actions/apply", { method: "POST", body: JSON.stringify(body) });
   report(transport, "action", { action: "apply", ...result });
   return result;
@@ -130,5 +130,7 @@ export async function postApply(transport: Transport, filters: Filters): Promise
 
 export function useApplyAction() {
   const transport = useTransport();
-  return useMutation({ mutationFn: (filters: Filters) => postApply(transport, filters) });
+  return useMutation({
+    mutationFn: (input: { filters: Filters; growthPct?: number }) => postApply(transport, input.filters, input.growthPct),
+  });
 }

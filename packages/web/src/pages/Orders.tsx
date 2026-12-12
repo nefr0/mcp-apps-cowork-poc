@@ -1,4 +1,4 @@
-import type { OrderSort } from "@poc/shared";
+import type { OrderSort } from "@poc/shared/browser";
 import { useState } from "react";
 import { OrdersTable } from "../components/OrdersTable";
 import { TABLE_PAGE_SIZE } from "../data/api";

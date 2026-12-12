@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeEnvelope } from "@poc/shared";
+import { makeEnvelope } from "@poc/shared/browser";
 import { createInlineChannel, resolveEmbedAssets } from "../src/inline";
 
 describe("inline channel", () => {

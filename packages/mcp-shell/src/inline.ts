@@ -1,4 +1,4 @@
-import { BridgeMessage, type BridgeEnvelope } from "@poc/shared";
+import { BridgeMessage, type BridgeEnvelope } from "@poc/shared/browser";
 
 /** In-process stand-in for postMessage. The inline website uses it via `window.__POC_INLINE_BRIDGE__`. */
 export interface InlineBridge {

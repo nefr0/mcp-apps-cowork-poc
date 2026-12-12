@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { makeEnvelope, type BridgeEnvelope, type BridgeMessage, type BridgePayload, type BridgeType } from "@poc/shared";
+import { makeEnvelope, type BridgeEnvelope, type BridgeMessage, type BridgePayload, type BridgeType } from "@poc/shared/browser";
 import { BridgeRelay, type AppPort, type RelayOptions, type ShellStatus, type ToolResult } from "../src/bridge-relay";
 
 export const VIEW_ID = "view-1";

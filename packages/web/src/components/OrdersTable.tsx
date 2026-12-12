@@ -1,4 +1,4 @@
-import type { OrderSort } from "@poc/shared";
+import type { OrderSort } from "@poc/shared/browser";
 import { useView } from "../context/view";
 import { useOrders } from "../data/api";
 import { formatInteger, formatMoney } from "../data/format";

@@ -58,6 +58,7 @@ const defaultSetTimer: SetTimer = (callback, delayMs) => {
 };
 
 function isFinal(input: ReportUiReadyInput): boolean {
+  if (input.status === "pending") return false;
   return input.status === "failed" || !INTERMEDIATE_STAGES.has(input.stage);
 }
 
@@ -168,7 +169,7 @@ class Coordinator implements UiCoordinator {
       view.status = "pending";
       return;
     }
-    view.status = input.status;
+    view.status = input.status === "failed" ? "failed" : "ready";
     if (input.status === "ready") state.activeViewId = input.viewId;
     this.settleWaiters(state, view);
   }
@@ -223,8 +224,9 @@ class Coordinator implements UiCoordinator {
     const pending = state.commands.get(input.command_id);
     if (!pending || pending.viewId !== input.viewId) return;
     this.touchView(state, input.viewId);
-    // EnqueueResult has no "failed" status; a rejected command reports the view's current state.
-    pending.settle({ status: "applied", state: input.state });
+    const error = input.state.error;
+    if (input.ok) pending.settle({ status: "applied", state: input.state });
+    else pending.settle({ status: "failed", state: input.state, message: typeof error === "string" ? error : "view rejected the command" });
   }
 
   activeViewId(sub: string): string | undefined {

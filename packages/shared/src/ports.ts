@@ -21,8 +21,9 @@ export interface OpenOptions {
 }
 
 export interface EnqueueResult {
-  status: "applied" | "no_active_view" | "timeout";
+  status: "applied" | "failed" | "no_active_view" | "timeout";
   state?: UiStateRecord;
+  message?: string;
 }
 
 /** Pending-open, readiness and command long-poll bookkeeping, keyed by user sub. */

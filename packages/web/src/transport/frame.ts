@@ -12,7 +12,7 @@ import {
   type TransportInit,
   type TransportMode,
   type UiCommand,
-} from "@poc/shared";
+} from "@poc/shared/browser";
 
 export interface Channel {
   send(envelope: BridgeEnvelope): void;

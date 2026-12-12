@@ -24,7 +24,7 @@ function answer(url: URL): Response {
     const groups = group === "month" ? [{ key: "2026-01", value: 100, count: 1 }, { key: "2026-02", value: 150, count: 2 }] : group === "region" ? [{ key: "emea", value: 200, count: 2 }, { key: "na", value: 50, count: 1 }] : [];
     return jsonResponse({ metric: "revenue", group_by: group ?? undefined, total: 250, count: 3, groups });
   }
-  if (path === "/api/actions/apply") return jsonResponse({ status: "applied", filters: {}, matched: 3 });
+  if (path === "/api/actions/apply") return jsonResponse({ status: "applied", filters: {}, matched: 3, revenue: 300, avg_order: 100, growth_pct: 0, projected_revenue: 300 });
   return jsonResponse({ error: "not_found" }, 404);
 }
 

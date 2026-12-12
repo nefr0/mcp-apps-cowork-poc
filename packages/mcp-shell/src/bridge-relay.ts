@@ -13,7 +13,7 @@ import {
   type BridgeType,
   type StateEvent,
   type UiMode,
-} from "@poc/shared";
+} from "@poc/shared/browser";
 
 export interface ToolResult {
   isError?: boolean | undefined;
@@ -435,9 +435,8 @@ export class BridgeRelay {
     const parsed = PollUiCommandsResult.safeParse(readToolPayload(raw));
     if (!parsed.success) throw new Error("poll_ui_commands: bad result");
     for (const command of parsed.data.commands) {
-      if (command.kind === "set_filters" && command.filters) {
-        this.filters = command.filters;
-      }
+      // Both kinds merge their filters into the view (web CommandBridge does the same).
+      if (command.filters) this.filters = { ...this.filters, ...command.filters };
     }
     return parsed.data.commands;
   }

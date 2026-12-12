@@ -1,4 +1,4 @@
-import { BridgeMessage, type BridgeEnvelope } from "@poc/shared";
+import { BridgeMessage, type BridgeEnvelope } from "@poc/shared/browser";
 import { createBridgeTransport, type BridgeTransport, type Channel } from "./frame";
 
 /** In-process bridge provided by the shell page when the website runs inline (no iframe). */

@@ -75,6 +75,7 @@ describe("applyAction", () => {
     const result = applyAction(orders, "alice", { filters: { category: "software" } }, 123);
     expect(result.status).toBe("applied");
     expect(result.matched).toBe(filterOrders(orders, { category: "software" }).length);
+    expect(result.projected_revenue).toBe(result.revenue);
     expect(getLastAction("alice")).toMatchObject({ matched: result.matched, at: 123 });
     expect(getLastAction("bob")).toBeUndefined();
   });

@@ -1,4 +1,4 @@
-import type { CommandResult, Filters, Transport, UiCommand } from "@poc/shared";
+import type { CommandResult, Filters, Transport, UiCommand } from "@poc/shared/browser";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useTransport } from "../context/transport";
@@ -23,16 +23,21 @@ async function stateSummary(context: CommandContext, filters: Filters): Promise<
   return { filters, matched: page.total, revenue: totals.total, orders: totals.count };
 }
 
-/** set_filters merges into the applied set; apply promotes the draft and tells the server. */
+/**
+ * cmd.filters (when present) merge into the applied set for both kinds; apply without
+ * filters promotes the user's draft. apply also posts the scenario to the API.
+ */
 async function execute(cmd: UiCommand, context: CommandContext): Promise<Record<string, unknown>> {
   const { view, transport } = context;
-  if (cmd.kind === "set_filters") {
-    const filters = view.applyFilters({ ...view.applied, ...cmd.filters });
-    return stateSummary(context, filters);
-  }
-  const filters = view.applyFilters();
+  const filters = cmd.filters === undefined && cmd.kind === "apply" ? view.applyFilters() : view.applyFilters({ ...view.applied, ...cmd.filters });
+  if (cmd.kind === "set_filters") return stateSummary(context, filters);
   const scenario = await postApply(transport, filters);
-  return { ...(await stateSummary(context, filters)), scenario: scenario.status };
+  return {
+    ...(await stateSummary(context, filters)),
+    scenario: scenario.status,
+    growth_pct: scenario.growth_pct,
+    projected_revenue: scenario.projected_revenue,
+  };
 }
 
 async function runCommand(cmd: UiCommand, context: CommandContext): Promise<CommandResult> {

@@ -1,4 +1,4 @@
-import type { Filters } from "@poc/shared";
+import type { Filters } from "@poc/shared/browser";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const compactMoney = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });

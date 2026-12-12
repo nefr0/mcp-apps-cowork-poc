@@ -28,18 +28,22 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   ack_ui_command: "App only. Acknowledge an executed UI command.",
 };
 
+function cause(result: Record<string, unknown>): string {
+  return typeof result.message === "string" ? ` ${result.message}` : "";
+}
+
 const SUMMARIZERS: Record<ToolName, (result: Record<string, unknown>) => string> = {
-  open_sales_console: (r) => `Sales console ${String(r.status)} at stage ${String(r.stage)}.`,
-  get_ui_status: (r) => `Sales console ${String(r.status)} at stage ${String(r.stage)}.`,
-  get_ui_state: (r) => `UI state status: ${String(r.status)}.`,
-  query_sales_data: (r) => `Sales data query: ${String(r.status)}.`,
-  set_ui_filters: (r) => `Filters ${String(r.status)}.`,
-  save_snapshot: (r) => `Snapshot ${String(r.id)}: ${String(r.summary)}`,
-  get_asset_fetch_log: (r) => `Asset log: ${String(r.status)}.`,
+  open_sales_console: (result) => `Sales console ${String(result.status)} at stage ${String(result.stage)}.`,
+  get_ui_status: (result) => `Sales console ${String(result.status)} at stage ${String(result.stage)}.`,
+  get_ui_state: (result) => `UI state status: ${String(result.status)}.`,
+  query_sales_data: (result) => `Sales data query: ${String(result.status)}.${cause(result)}`,
+  set_ui_filters: (result) => `Filters ${String(result.status)}.${cause(result)}`,
+  save_snapshot: (result) => `Snapshot ${String(result.id)}: ${String(result.summary)}`,
+  get_asset_fetch_log: (result) => `Asset log: ${String(result.status)}.${cause(result)}`,
   report_ui_ready: () => "Readiness recorded.",
   mint_ui_token: () => "Token minted.",
   sync_ui_state: () => "State synced.",
-  poll_ui_commands: (r) => `Commands: ${Array.isArray(r.commands) ? r.commands.length : 0}.`,
+  poll_ui_commands: (result) => `Commands: ${Array.isArray(result.commands) ? result.commands.length : 0}.`,
   ack_ui_command: () => "Command acknowledged.",
 };
 

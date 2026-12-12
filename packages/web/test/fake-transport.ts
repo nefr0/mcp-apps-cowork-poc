@@ -1,4 +1,4 @@
-import type { CommandResult, StateEvent, Transport, TransportMode, UiCommand } from "@poc/shared";
+import type { CommandResult, StateEvent, Transport, TransportMode, UiCommand } from "@poc/shared/browser";
 import { vi } from "vitest";
 
 type CommandHandler = (cmd: UiCommand) => Promise<CommandResult>;

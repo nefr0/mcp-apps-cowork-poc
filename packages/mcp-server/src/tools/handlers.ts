@@ -6,6 +6,7 @@ import type {
   Stats,
   ToolDeps,
   ToolName,
+  UiCommand,
   TOOL_INPUT_SCHEMAS,
   TOOL_RESULT_SCHEMAS,
 } from "@poc/shared";
@@ -41,7 +42,7 @@ async function queryRaw(api: ApiClient, sub: string, input: QueryInput, filters:
   const limit = Math.min(input.limit ?? RAW_LIMIT_CAP, RAW_LIMIT_CAP);
   const query = { ...filterQuery(filters), page: 1, page_size: limit };
   const result = await api.get<OrdersPage>("/api/orders", sub, query);
-  if (!result.ok) return { status: "error", filters };
+  if (!result.ok) return { status: "error", filters, message: result.message };
   const rows: Order[] = result.data.rows.slice(0, limit);
   return { status: "ok", filters, rows, total: result.data.total };
 }
@@ -49,7 +50,7 @@ async function queryRaw(api: ApiClient, sub: string, input: QueryInput, filters:
 async function queryCalculated(api: ApiClient, sub: string, input: QueryInput, filters: Filters): Promise<QueryResult> {
   const query = { ...filterQuery(filters), metric: input.metric ?? "revenue", group_by: input.group_by };
   const result = await api.get<Stats>("/api/stats", sub, query);
-  if (!result.ok) return { status: "error", filters };
+  if (!result.ok) return { status: "error", filters, message: result.message };
   return { status: "ok", filters, stats: result.data };
 }
 
@@ -62,13 +63,26 @@ function createQueryHandler(deps: ToolDeps, api: ApiClient): ToolHandler<"query_
   };
 }
 
+/** Shape of GET /api/debug/asset-log (packages/api/src/debug.ts). */
+interface AssetLogResponse {
+  assets?: Record<string, Record<string, unknown>>;
+  resource_timing?: Record<string, Record<string, unknown>>;
+}
+
+function toEntries(source: string, key: string, rows: AssetLogResponse["assets"]): Record<string, unknown>[] {
+  return Object.entries(rows ?? {}).map(([name, summary]) => ({ source, [key]: name, ...summary }));
+}
+
+/** One entry per asset: "server" rows count network vs 304 hits, "browser" rows count transferSize 0 cache hits. */
 function createAssetLogHandler(api: ApiClient): ToolHandler<"get_asset_fetch_log"> {
   return async (sub, input) => {
-    const result = await api.get<unknown>("/api/debug/asset-log", sub, { since: input.since, viewId: input.viewId });
-    if (!result.ok) return { status: "error", entries: [] };
-    const data = result.data as { entries?: unknown } | unknown[];
-    const entries = Array.isArray(data) ? data : data.entries;
-    return { status: "ok", entries: (Array.isArray(entries) ? entries : []) as Record<string, unknown>[] };
+    const result = await api.get<AssetLogResponse>("/api/debug/asset-log", sub, { since: input.since, viewId: input.viewId });
+    if (!result.ok) return { status: "error", entries: [], message: result.message };
+    const entries = [
+      ...toEntries("server", "path", result.data.assets),
+      ...toEntries("browser", "name", result.data.resource_timing),
+    ];
+    return { status: "ok", entries };
   };
 }
 
@@ -76,9 +90,12 @@ function createSetFiltersHandler(deps: ToolDeps): ToolHandler<"set_ui_filters"> 
   return async (sub, input) => {
     const { apply, ...rest } = input;
     const filters = definedOnly(rest);
-    const kind = apply === true ? "apply" : "set_filters";
-    const result = await deps.coordinator.enqueue(sub, { kind, filters }, SET_FILTERS_TIMEOUT_MS);
-    return result.state === undefined ? { status: result.status } : { status: result.status, state: result.state };
+    const kind: UiCommand["kind"] = apply === true ? "apply" : "set_filters";
+    // apply without filters promotes the user's draft in the view.
+    const command = Object.keys(filters).length === 0 ? { kind } : { kind, filters };
+    const result = await deps.coordinator.enqueue(sub, command, SET_FILTERS_TIMEOUT_MS);
+    const { status, state, message } = result;
+    return { status, ...(state === undefined ? {} : { state }), ...(message === undefined ? {} : { message }) };
   };
 }
 

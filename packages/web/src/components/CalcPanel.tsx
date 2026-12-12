@@ -1,3 +1,4 @@
+import type { Filters } from "@poc/shared/browser";
 import { useEffect } from "react";
 import { useTransport } from "../context/transport";
 import { useView } from "../context/view";
@@ -6,6 +7,12 @@ import { useApplyAction, useStats } from "../data/api";
 import { calculate } from "../data/calc";
 import { formatMoney, formatPercent } from "../data/format";
 import { Icon } from "./Icons";
+
+/** Projects the month-on-month growth onto the matched revenue (clamped to the API range). */
+function scenarioInput(filters: Filters, growthPct: number | null): { filters: Filters; growthPct?: number } {
+  if (growthPct === null) return { filters };
+  return { filters, growthPct: Math.round(Math.min(Math.max(growthPct, -100), 1000) * 10) / 10 };
+}
 
 export function CalcPanel() {
   const transport = useTransport();
@@ -44,13 +51,14 @@ export function CalcPanel() {
           {result.topRegion ? <p>{Math.round(result.topRegion.share * 100)}% of revenue</p> : null}
         </div>
       </dl>
-      <button type="button" className="btn btn-secondary" disabled={apply.isPending} onClick={() => apply.mutate(applied)}>
+      <button type="button" className="btn btn-secondary" disabled={apply.isPending} onClick={() => apply.mutate(scenarioInput(applied, result.growthPct))}>
         <Icon name="calc" />
         Apply scenario
       </button>
       {apply.isSuccess ? (
         <p className="notice" role="status">
-          Scenario {apply.data.status}: {apply.data.matched} orders matched.
+          Scenario {apply.data.status}: {apply.data.matched} orders, revenue {formatMoney(apply.data.revenue)}, projected{" "}
+          {formatMoney(apply.data.projected_revenue)} at {formatPercent(apply.data.growth_pct)} growth.
         </p>
       ) : null}
       {apply.isError ? <p className="notice notice-error">Scenario failed. Check your session and retry.</p> : null}

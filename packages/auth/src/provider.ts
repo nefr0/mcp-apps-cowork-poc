@@ -1,11 +1,11 @@
 import express from "express";
 import Provider, { errors, type Configuration } from "oidc-provider";
-import type { Env } from "@poc/shared";
+import { OIDC_SCOPES, type Env } from "@poc/shared";
 import { findAccount } from "./accounts.js";
 import { createInteractionRouter } from "./interactions.js";
 
 export const WEB_CLIENT_ID = "web-spa";
-export const SCOPES = ["openid", "profile", "offline_access"];
+export const SCOPES: string[] = [...OIDC_SCOPES];
 const ACCESS_TOKEN_TTL_SECONDS = 3600;
 
 function webRedirectUris(env: Env): string[] {
@@ -56,7 +56,8 @@ function buildConfiguration(env: Env): Configuration {
         enabled: true,
         defaultResource: async (_ctx, client, oneOf) => {
           if (oneOf !== undefined) return oneOf;
-          return client.clientId === WEB_CLIENT_ID ? env.publicWebUrl : undefined;
+          // MCP clients (Claude) may omit `resource`; they still need a JWT with aud = MCP URL.
+          return client.clientId === WEB_CLIENT_ID ? env.publicWebUrl : env.publicMcpUrl;
         },
         useGrantedResource: async () => true,
         getResourceServerInfo: async (_ctx, indicator) => {
