@@ -4,9 +4,12 @@ import express, { Router, type Response } from "express";
 import type { Env } from "@poc/shared";
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
+// Cloudflare edge only: keeps requests reaching origin so the asset log sees every fetch.
+const EDGE_NO_STORE = "no-store";
 
 function htmlHeaders(env: Env, res: Response): void {
   res.set("Cache-Control", "no-cache");
+  res.set("Cloudflare-CDN-Cache-Control", EDGE_NO_STORE);
   res.set("Content-Security-Policy", `frame-ancestors ${env.frameAncestors}`);
 }
 
@@ -20,6 +23,7 @@ export function createStaticRouter(env: Env, webDist: string): Router {
       index: false,
       setHeaders: (res) => {
         res.setHeader("Cache-Control", IMMUTABLE);
+        res.setHeader("Cloudflare-CDN-Cache-Control", EDGE_NO_STORE);
       },
     }),
   );

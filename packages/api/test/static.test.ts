@@ -25,6 +25,7 @@ describe("static", () => {
     });
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(res.headers.get("cloudflare-cdn-cache-control")).toBe("no-store");
     expect(res.headers.get("etag")).toBeTruthy();
     expect(res.headers.get("access-control-allow-origin")).toBe(h.env.webOrigin);
     await vi.waitFor(() => {
@@ -66,6 +67,7 @@ describe("static", () => {
     const res = await fetch(`${h.base}/index.html`);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-cache");
+    expect(res.headers.get("cloudflare-cdn-cache-control")).toBe("no-store");
     expect(res.headers.get("content-security-policy")).toBe(`frame-ancestors ${h.env.frameAncestors}`);
     expect(h.env.frameAncestors).toContain("https://claude.ai");
     expect(res.headers.get("x-frame-options")).toBeNull();

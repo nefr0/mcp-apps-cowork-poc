@@ -120,7 +120,7 @@ Three independent sources:
 2. The website posts `performance.getEntriesByType("resource")` to `/api/telemetry/resources`. `transferSize` 0 means a cache hit.
 3. Tunnel or proxy access log, if the tunnel tool provides one.
 
-Headers: `/assets/*` gets `public, max-age=31536000, immutable`. `index.html` gets `no-cache`.
+Headers: `/assets/*` gets `public, max-age=31536000, immutable`. `index.html` gets `no-cache`. Both also send `Cloudflare-CDN-Cache-Control: no-store` so the Cloudflare edge does not cache them and every client fetch reaches origin and the API asset log (browser caching is unchanged).
 
 ## Chunking
 
