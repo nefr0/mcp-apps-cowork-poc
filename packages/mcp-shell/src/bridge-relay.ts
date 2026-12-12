@@ -330,6 +330,16 @@ export class BridgeRelay {
     await this.callTool("sync_ui_state", { viewId: this.options.viewId, snapshot: this.currentSnapshot(), events });
   }
 
+  /** Syncs batched events before an ack, so the tool result and get_ui_state agree. */
+  private async flushNow(): Promise<void> {
+    clearTimeout(this.flushTimer);
+    try {
+      await this.flush();
+    } catch (error) {
+      this.noteError(error);
+    }
+  }
+
   private scheduleContext(): void {
     clearTimeout(this.contextTimer);
     const delayMs = this.options.contextDebounceMs ?? 800;
@@ -383,6 +393,7 @@ export class BridgeRelay {
       this.filters = nextFilters.data;
       this.scheduleContext();
     }
+    await this.flushNow();
     await this.callTool("ack_ui_command", {
       viewId: this.options.viewId,
       command_id: payload.command_id,

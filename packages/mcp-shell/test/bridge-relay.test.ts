@@ -182,6 +182,19 @@ describe("command loop", () => {
     relay.stop();
   });
 
+  it("syncs batched state events before forwarding an ack", async () => {
+    const { relay, calls } = await started({ poll_ui_commands: () => new Promise(() => {}) });
+    relay.handle(fromWeb("hello", {}));
+    relay.handle(fromWeb("ready", { stage: "data_ready" }));
+    await vi.advanceTimersByTimeAsync(0);
+    relay.handle(fromWeb("state:event", { kind: "action", summary: "command_set_filters" }));
+    relay.handle(fromWeb("cmd:ack", { command_id: "c1", ok: true, state: {} }));
+    await vi.advanceTimersByTimeAsync(0);
+    const order = calls.map((call) => call.name).filter((name) => name === "sync_ui_state" || name === "ack_ui_command");
+    expect(order).toEqual(["sync_ui_state", "ack_ui_command"]);
+    relay.stop();
+  });
+
   it("backs off 2 s after a poll error and stops on stop()", async () => {
     let attempts = 0;
     const { relay, callsTo } = await started({
