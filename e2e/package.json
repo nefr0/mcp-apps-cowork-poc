@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
@@ -12,6 +13,10 @@
     "@poc/shared": "*"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2"
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@playwright/test": "^1.65.2",
+    "esbuild": "^0.28.2",
+    "zod": "4.6.7"
   }
 }
