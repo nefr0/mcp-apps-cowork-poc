@@ -227,4 +227,21 @@ describe("auth server", () => {
     const flow = await fullFlow(client.client_id, CLAUDE_CALLBACK, { resource: MCP_URL });
     expect((await verifyAccessToken(flow.body.access_token ?? "")).payload.aud).toBe(MCP_URL);
   });
+
+  it("defaults non-web clients without resource to an MCP audience JWT", async () => {
+    const response = await fetch(`${issuer}/reg`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Claude",
+        redirect_uris: [CLAUDE_CALLBACK],
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+      }),
+    });
+    const client = (await response.json()) as { client_id: string };
+    const flow = await fullFlow(client.client_id, CLAUDE_CALLBACK, {});
+    expect((await verifyAccessToken(flow.body.access_token ?? "")).payload.aud).toBe(MCP_URL);
+  });
 });

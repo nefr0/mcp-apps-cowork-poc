@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "e2e": "playwright test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "tools:list": "tsx stack/list-tools.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
