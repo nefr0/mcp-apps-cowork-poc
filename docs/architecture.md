@@ -40,11 +40,11 @@ flowchart TD
 | `open_sales_console` | model, app | `{open_id?, mode?: "iframe"\|"inline", filters?}` | `{status: "ready"\|"failed"\|"unconfirmed", stage, reason?, viewId, waited_ms}`. Declares `_meta.ui.resourceUri`. Blocks until the view reports ready, failed, or `OPEN_WAIT_MS` |
 | `get_ui_status` | model | `{wait_ms?: 0..25000}` | Same shape as `open_sales_console`. Follow-up after `unconfirmed` |
 | `get_ui_state` | model | `{source: "backend"\|"user"\|"both", detail: "summary"\|"raw", since?, limit?: <=50}` | Fetch summaries, user actions, calc results from the state store |
-| `query_sales_data` | model, app | `{view: "raw"\|"calculated", use_ui_filters?, filters?, metric?, group_by?, limit?: <=50}` | Rows or aggregates, fetched server-side from the API |
-| `set_ui_filters` | model | `{region?, category?, status?, date_from?, date_to?, apply?}` | `{status: "applied"\|"no_active_view"\|"timeout", state}`. Blocks until the view acks |
+| `query_sales_data` | model, app | `{view: "raw"\|"calculated", use_ui_filters?, filters?, metric?, group_by?, limit?: <=50}` | `{status: "ok"\|"error", filters, rows?, total?, stats?, message?}`. Rows or aggregates, fetched server-side from the API; `message` gives the cause on error |
+| `set_ui_filters` | model | `{region?, category?, status?, date_from?, date_to?, apply?}` | `{status: "applied"\|"failed"\|"no_active_view"\|"timeout", state?, message?}`. Filters merge into the view's applied set; `apply: true` also posts the scenario to `POST /api/actions/apply` (state then carries `growth_pct`, `projected_revenue`). Blocks until the view acks; ack `ok: false` gives `failed` with `message` |
 | `save_snapshot` | model, app | `{label}` | `{id, summary}` |
-| `get_asset_fetch_log` | model | `{since?, viewId?}` | Per-chunk network vs cache hits |
-| `report_ui_ready` | app | `{open_id?, viewId, status, stage, reason?, ancestorOrigins?}` | ack |
+| `get_asset_fetch_log` | model | `{since?, viewId?}` | `{status, entries[], message?}`. One entry per asset: `source: "server"` (`path`, `network_hits`, `conditional_hits`) from the API asset log, `source: "browser"` (`name`, `cache_hits`, `network`) from resource timing |
+| `report_ui_ready` | app | `{open_id?, viewId, status: "pending"\|"ready"\|"failed", stage, reason?, ancestorOrigins?}` | ack. `pending` records the stage only; `ready` at `data_ready` or `failed` resolves the open |
 | `mint_ui_token` | app | `{viewId}` | `{token, exp}` |
 | `sync_ui_state` | app | `{viewId, snapshot, events[]}` | ack |
 | `poll_ui_commands` | app | `{viewId, wait_ms}` | `{commands[]}`. Long poll, `wait_ms` capped at 25000 |
@@ -99,7 +99,7 @@ Envelope: `{poc: "bridge", ver: 1, type, id?, payload}`. Both sides check the ex
 | web to shell | `cmd:ack` | command result |
 | shell to web | `init` | `{viewId, filters, mode}` |
 | shell to web | `token` | `{jwt, exp}` |
-| shell to web | `cmd` | `set_filters` or `apply` |
+| shell to web | `cmd` | `{id, kind: "set_filters"\|"apply", filters?}`. Both merge `filters` into the applied set; `apply` without filters promotes the user's draft, then posts the scenario |
 | shell to web | `tool:result` | result of a `ui:tool` call |
 
 The shell holds the MCP Apps handlers (`ontoolinput` and others) and registers them before `connect()`, so no early notification is missed.
@@ -149,6 +149,8 @@ Names live in `.env.example`. Values never go in git. `deploy/gen-secrets.sh` wr
 | `ALLOW_INFRAME_LOGIN` | web, auth, api | Enables the in-frame redirect login experiment (E5). Off by default |
 | `LOG_DIR` | api, run scripts | Asset log, pid files, process logs |
 | `PORT` | each service | 8811 api, 8812 mcp-server, 8813 auth |
+| `HOST` | each service | Listen address, default `127.0.0.1` |
+| `API_INTERNAL_URL` | mcp-server | Base URL for server-side API calls; default `PUBLIC_WEB_URL` |
 
 ## Design decisions
 

@@ -7,10 +7,13 @@ Run from the repo root.
 | Command | What it covers |
 | --- | --- |
 | `npm install` | Installs all workspaces |
-| `npm run build -ws --if-present` | Builds every package. Check at least 6 hashed `.js` files in `packages/web/dist/assets` and one shell HTML file |
-| `npm test` | Unit and component tests (vitest) in each package |
+| `npm run build --workspaces --if-present` | Builds every package. Check at least 6 hashed `.js` files in `packages/web/dist/assets` and one `packages/mcp-shell/dist/index.html` |
+| `npm test --workspaces --if-present` | Unit and component tests (vitest) in each package |
+| `npm run typecheck --workspaces --if-present` | `tsc --noEmit` per package, sources and tests |
 | `npm run e2e` | Playwright specs against the test host in `e2e/` (host built on `ext-apps/app-bridge` plus an MCP client). Covers open (ready, failed, unconfirmed), state sync, `set_ui_filters`, handoff login |
-| `deploy/run-local.sh` then `deploy/smoke.sh` | Starts the three services and checks health on 8811, 8812, 8813 |
+| `npm run tools:list -w @poc/e2e` | Starts the stack, gets a token by scripted PKCE, lists tools with `@modelcontextprotocol/client`. Exits 0 only with 7 model-visible and 5 app-only tools |
+| `bash deploy/run-local.sh` then `bash deploy/smoke.sh local` | Starts the three services (needs `.env.local`, logs and pids in `logs/`) and checks health on 8811, 8812, 8813, the `/mcp` 401 challenge, PRM and issuer. `bash deploy/stop-local.sh` stops them |
+| `bash deploy/smoke.sh public` | Same checks against the `PUBLIC_*` URLs through the tunnel |
 
 Key expectations:
 
@@ -26,6 +29,8 @@ Pinned: `@modelcontextprotocol/inspector` 2.18.0.
 2. Start the Inspector and connect to `http://127.0.0.1:8812/mcp` (streamable HTTP). Complete OAuth against the auth service.
 3. Open the tool list. Expect 7 model-visible tools: `open_sales_console`, `get_ui_status`, `get_ui_state`, `query_sales_data`, `set_ui_filters`, `save_snapshot`, `get_asset_fetch_log`. The 5 app-only tools (`report_ui_ready`, `mint_ui_token`, `sync_ui_state`, `poll_ui_commands`, `ack_ui_command`) must not appear in the model list.
 4. Read `ui://sales-console/shell.html` and check `_meta.ui` (csp, domain, `prefersBorder`).
+
+`npm run tools:list -w @poc/e2e` is the scripted version of step 3.
 
 The Inspector is only a partial MCP Apps host. It cannot answer host-behavior questions.
 

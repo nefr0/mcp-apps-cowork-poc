@@ -19,7 +19,7 @@ Tools come from the `sales-console` MCP connector.
 3. `query_sales_data`: fetch data for analysis.
    - `view`: `raw` or `calculated`.
    - Use `metric` and `group_by` with `calculated` instead of pulling rows.
-4. `set_ui_filters`: change region, category, status, or date range. Filters apply when `apply` is true.
+4. `set_ui_filters`: change region, category, status, or date range. Filters apply right away; with `apply: true` the view also runs the scenario (matched orders, revenue, projected revenue).
 5. `save_snapshot`: store the current view with a `label`.
 6. `get_asset_fetch_log`: show per-chunk network vs cache hits, when the user asks about loading or caching.
 

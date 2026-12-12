@@ -23,7 +23,7 @@ The host link (token, commands, events) hides behind the `Transport` interface f
 ## Behaviour worth knowing
 
 - Ready: after `/api/me` and the first `/api/orders` both succeed the app calls `transport.ready("data_ready")`. A 401/403 or a token failure calls `transport.failed("authed", reason)`.
-- Host commands: `set_filters` merges the given filters into the applied set and refetches; `apply` applies the draft filters and posts the scenario to `/api/actions/apply`. Both answer with the new filters, matched order count and revenue.
+- Host commands: both `set_filters` and `apply` merge `cmd.filters` into the applied set and refetch; `apply` without filters promotes the draft, then posts the scenario (with the month-on-month growth as `growth_pct`) to `/api/actions/apply`. Both answer with the new filters, matched order count and revenue; `apply` adds `growth_pct` and `projected_revenue`. The Calculations panel shows the same scenario numbers.
 - "Ask Claude about this view", "Save snapshot" and "Server recalculation" call `transport.prompt` / `callTool`. They are disabled in standalone mode.
 
 ## Run

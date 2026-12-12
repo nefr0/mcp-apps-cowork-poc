@@ -15,9 +15,9 @@ Public hostnames (zone nefro.dev) map to loopback ports:
 1. `secret run CLOUDFLARE_GLOBAL_KEY,CLAUDE_SUNNY_EMAIL -- bash deploy/cloudflare-setup.sh`
    One time, safe to repeat. Finds or creates tunnel `mcpapps-poc`, sets the three ingress rules (final rule is 404), upserts proxied CNAME records for the three hostnames (other records untouched), and writes the tunnel token to `~/.config/mcpapps/tunnel-token` (file 0600, dir 0700). Prints only a tunnel id prefix and the hostnames.
 2. `bash deploy/gen-secrets.sh`
-   Writes `.env.local` in the repo root (0600, gitignored): production mode, public URLs, auth signing keys (RS256 JWKS), cookie keys, MCP handoff key (ES256 JWK), a random demo user password, LOG_DIR. Refuses to overwrite without `--force`. Prints nothing secret. The demo password stays in `.env.local` only, because the `secret` CLI cannot store values.
+   Writes `.env.local` in the repo root (0600, gitignored): production mode, public URLs, auth signing keys (RS256 JWKS), cookie keys, MCP handoff key (ES256 JWK), a random demo user password. Refuses to overwrite without `--force`. Prints nothing secret. The demo password stays in `.env.local` only, because the `secret` CLI cannot store values.
 3. `bash deploy/run-local.sh`
-   Loads `.env.local`, builds `@poc/web` and `@poc/mcp-shell`, starts auth, api and mcp-server detached, then waits for ports 8813, 8811, 8812. Pids and logs go to LOG_DIR (default `logs/`): `auth|api|mcp.pid`, `auth|api|mcp.log`, `build.log`.
+   Loads `.env.local`, builds `@poc/web` and `@poc/mcp-shell`, starts auth, api and mcp-server detached, then waits for ports 8813, 8811, 8812. Pids and logs go to `logs/` in this checkout (override only by exporting LOG_DIR before the call; a LOG_DIR in `.env.local` is ignored, so stop-local.sh finds the pids): `auth|api|mcp.pid`, `auth|api|mcp.log`, `build.log`.
 4. `bash deploy/tunnel.sh start`
    Downloads `cloudflared` to `~/.local/bin` if missing, then runs the tunnel detached. The token goes to the child process through the environment, never on the command line. Pid in `logs/cloudflared.pid`, log in `logs/cloudflared.log`. Also `tunnel.sh stop` and `tunnel.sh status`.
 5. `bash deploy/smoke.sh [local|public]`
