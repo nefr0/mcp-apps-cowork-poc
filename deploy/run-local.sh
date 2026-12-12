@@ -6,11 +6,14 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
 [[ -f .env.local ]] || { echo "missing .env.local: run deploy/gen-secrets.sh" >&2; exit 1; }
+# Logs stay in this checkout (stop-local.sh reads pids from the same place);
+# a LOG_DIR inside the env file (e.g. copied from another worktree) is ignored.
+CALLER_LOG_DIR="${LOG_DIR:-}"
 set -a
 # shellcheck disable=SC1091
 source .env.local
 set +a
-LOG_DIR="${LOG_DIR:-$REPO/logs}"
+LOG_DIR="${CALLER_LOG_DIR:-$REPO/logs}"
 export LOG_DIR
 mkdir -p "$LOG_DIR"
 

@@ -14,7 +14,7 @@ if [[ -e "$TARGET" && "$FORCE" -ne 1 ]]; then
   exit 1
 fi
 
-TARGET="$TARGET" LOG_DIR="${LOG_DIR:-$REPO/logs}" node --input-type=module - <<'JS'
+TARGET="$TARGET" node --input-type=module - <<'JS'
 import { createHash, generateKeyPairSync, randomBytes, randomInt } from "node:crypto";
 import { chmodSync, writeFileSync } from "node:fs";
 
@@ -44,7 +44,6 @@ const lines = [
   "PUBLIC_WEB_URL=https://mcpapps-web.nefro.dev",
   "PUBLIC_MCP_URL=https://mcpapps-mcp.nefro.dev/mcp",
   "PUBLIC_AUTH_URL=https://mcpapps-auth.nefro.dev",
-  `LOG_DIR=${process.env.LOG_DIR}`,
   `DEMO_USER_PASSWORD=${password}`,
   `OIDC_COOKIE_KEYS=${cookieKeys}`,
   `OIDC_JWKS_PRIVATE='${jwks}'`,
