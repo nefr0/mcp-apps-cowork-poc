@@ -1,0 +1,196 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { McpServer } from "@modelcontextprotocol/server";
+import { APP_ONLY_TOOLS, TOOL_NAMES, TOOL_VISIBILITY, loadEnv, type ToolDeps } from "@poc/shared";
+import { createApiClient, registerShellResource, registerTools, type ApiClient, type ApiQuery } from "../src/tools/index.js";
+
+vi.mock("../src/http/context.js", () => ({ subFromContext: () => "user-1" }));
+
+const WEB_ORIGIN = "https://web.example.test";
+
+interface ApiCall {
+  path: string;
+  sub: string;
+  query: ApiQuery | undefined;
+}
+
+function fakeApi(calls: ApiCall[]): ApiClient {
+  return {
+    async get<T>(path: string, sub: string, query?: ApiQuery) {
+      calls.push({ path, sub, query });
+      const data = path === "/api/orders" ? { rows: [], page: 1, page_size: 50, total: 0 } : { entries: [] };
+      return { ok: true as const, data: data as T };
+    },
+  };
+}
+
+function fakeDeps(): ToolDeps {
+  const status = { status: "ready" as const, stage: "data_ready", viewId: "v1", waited_ms: 5 };
+  return {
+    env: loadEnv("mcp", { NODE_ENV: "test", PUBLIC_WEB_URL: WEB_ORIGIN }),
+    coordinator: {
+      open: vi.fn(async () => status),
+      status: vi.fn(async () => status),
+      reportReady: vi.fn(),
+      enqueue: vi.fn(async () => ({ status: "applied" as const, state: { region: "emea" } })),
+      poll: vi.fn(async () => []),
+      ack: vi.fn(),
+      activeViewId: vi.fn(() => "v1"),
+    },
+    store: {
+      sync: vi.fn(),
+      query: vi.fn(() => ({ status: "ok" })),
+      currentFilters: vi.fn(() => ({ region: "emea" as const, category: "software" as const })),
+      saveSnapshot: vi.fn(() => ({ status: "ok", id: "s1", summary: "saved" })),
+    },
+    issuer: {
+      mintUiToken: vi.fn(async () => ({ token: "t", exp: 123 })),
+      mintApiToken: vi.fn(async () => "api"),
+      jwks: vi.fn(async () => ({ keys: [] })),
+    },
+  };
+}
+
+async function connect(deps: ToolDeps, calls: ApiCall[] = [], shellHtmlPath?: string) {
+  const server = new McpServer({ name: "test", version: "0.0.0" });
+  registerTools(server, deps, { api: fakeApi(calls) });
+  registerShellResource(server, { webOrigin: WEB_ORIGIN, uiDomain: "abc.claudemcpcontent.com", shellHtmlPath });
+  const client = new Client({ name: "test-client", version: "0.0.0" });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+  return client;
+}
+
+describe("registerTools", () => {
+  it("lists all 12 tools with visibility and the open resource uri", async () => {
+    const client = await connect(fakeDeps());
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
+    for (const tool of tools) {
+      const ui = (tool._meta as { ui: { visibility: string[]; resourceUri?: string } }).ui;
+      expect(ui.visibility).toEqual([...TOOL_VISIBILITY[tool.name as (typeof TOOL_NAMES)[number]]]);
+      expect(tool.outputSchema).toBeDefined();
+      if (tool.name === "open_sales_console") expect(ui.resourceUri).toBe("ui://sales-console/shell.html");
+      else expect(ui.resourceUri).toBeUndefined();
+    }
+    for (const name of APP_ONLY_TOOLS) {
+      const tool = tools.find((entry) => entry.name === name);
+      expect((tool?._meta as { ui: { visibility: string[] } }).ui.visibility).toEqual(["app"]);
+    }
+  });
+
+  it("returns structured content and a text summary", async () => {
+    const client = await connect(fakeDeps());
+    const result = await client.callTool({ name: "open_sales_console", arguments: { open_id: "o1" } });
+    expect(result.structuredContent).toMatchObject({ status: "ready", viewId: "v1" });
+    expect(JSON.stringify(result.content)).toContain("ready");
+  });
+
+  it("rejects invalid input", async () => {
+    const client = await connect(fakeDeps());
+    const outcome = await client
+      .callTool({ name: "query_sales_data", arguments: { view: "bogus" } })
+      .then((result) => result.isError === true)
+      .catch(() => true);
+    expect(outcome).toBe(true);
+  });
+
+  it("merges store filters into query_sales_data when use_ui_filters is set", async () => {
+    const calls: ApiCall[] = [];
+    const client = await connect(fakeDeps(), calls);
+    const result = await client.callTool({
+      name: "query_sales_data",
+      arguments: { view: "raw", use_ui_filters: true, filters: { category: "hardware" }, limit: 10 },
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      path: "/api/orders",
+      sub: "user-1",
+      query: { region: "emea", category: "hardware", page_size: 10 },
+    });
+    expect(result.structuredContent).toMatchObject({ status: "ok", filters: { region: "emea", category: "hardware" } });
+  });
+
+  it("ignores store filters and uses /api/stats when calculated without use_ui_filters", async () => {
+    const calls: ApiCall[] = [];
+    const client = await connect(fakeDeps(), calls);
+    await client.callTool({ name: "query_sales_data", arguments: { view: "calculated", filters: { status: "paid" } } });
+    expect(calls[0]?.path).toBe("/api/stats");
+    expect(calls[0]?.query).toMatchObject({ status: "paid", metric: "revenue" });
+    expect(calls[0]?.query).not.toHaveProperty("region");
+  });
+
+  it("wires set_ui_filters, poll cap and ack through the coordinator", async () => {
+    const deps = fakeDeps();
+    const client = await connect(deps);
+    await client.callTool({ name: "set_ui_filters", arguments: { region: "apac", apply: true } });
+    expect(deps.coordinator.enqueue).toHaveBeenCalledWith("user-1", { kind: "apply", filters: { region: "apac" } }, 15000);
+    await expect(
+      client.callTool({ name: "poll_ui_commands", arguments: { viewId: "v1", wait_ms: 25001 } }),
+    ).resolves.toMatchObject({ isError: true });
+    await client.callTool({ name: "poll_ui_commands", arguments: { viewId: "v1", wait_ms: 25000 } });
+    expect(deps.coordinator.poll).toHaveBeenCalledWith("user-1", "v1", 25000);
+    await client.callTool({ name: "ack_ui_command", arguments: { viewId: "v1", command_id: "c1", ok: true, state: {} } });
+    expect(deps.coordinator.ack).toHaveBeenCalled();
+    expect(deps.store.sync).toHaveBeenCalled();
+  });
+});
+
+describe("createApiClient", () => {
+  it("returns an error result instead of throwing", async () => {
+    const api = createApiClient({
+      baseUrl: "http://127.0.0.1:1",
+      issuer: { mintApiToken: async () => "api" },
+      fetchImpl: (async () => {
+        throw new Error("boom");
+      }) as typeof fetch,
+    });
+    const result = await api.get("/api/orders", "u");
+    expect(result).toMatchObject({ ok: false });
+  });
+
+  it("sends a bearer token and query", async () => {
+    let seen: { url: string; auth: string | null } | undefined;
+    const api = createApiClient({
+      baseUrl: "http://api.test",
+      issuer: { mintApiToken: async () => "tok" },
+      fetchImpl: (async (url: string, init: RequestInit) => {
+        seen = { url, auth: new Headers(init.headers).get("authorization") };
+        return new Response(JSON.stringify({ ok: 1 }));
+      }) as unknown as typeof fetch,
+    });
+    const result = await api.get("/api/stats", "u", { region: "na", skip: undefined });
+    expect(result).toEqual({ ok: true, data: { ok: 1 } });
+    expect(seen).toEqual({ url: "http://api.test/api/stats?region=na", auth: "Bearer tok" });
+  });
+});
+
+describe("registerShellResource", () => {
+  it("serves html with the origin meta tag and csp", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "shell-"));
+    const file = join(dir, "index.html");
+    await writeFile(file, "<!doctype html><html><head><title>x</title></head><body>shell</body></html>");
+    const client = await connect(fakeDeps(), [], file);
+    const read = await client.readResource({ uri: "ui://sales-console/shell.html" });
+    const content = read.contents[0] as unknown as { text: string; mimeType: string; _meta: { ui: Record<string, unknown> } };
+    expect(content.mimeType).toBe("text/html;profile=mcp-app");
+    expect(content.text).toContain(`<meta name="poc-web-origin" content="${WEB_ORIGIN}">`);
+    expect(content.text).toContain("shell</body>");
+    expect(content._meta.ui).toMatchObject({
+      csp: { frameDomains: [WEB_ORIGIN], connectDomains: [WEB_ORIGIN], resourceDomains: [WEB_ORIGIN] },
+      domain: "abc.claudemcpcontent.com",
+      prefersBorder: false,
+    });
+  });
+
+  it("serves a placeholder when the shell is not built", async () => {
+    const client = await connect(fakeDeps(), [], join(tmpdir(), "missing-shell", "index.html"));
+    const read = await client.readResource({ uri: "ui://sales-console/shell.html" });
+    const text = (read.contents[0] as { text: string }).text;
+    expect(text).toContain("not built");
+    expect(text).toContain("poc-web-origin");
+  });
+});

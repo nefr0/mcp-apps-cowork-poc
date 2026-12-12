@@ -1,0 +1,134 @@
+import type { z } from "zod";
+import type {
+  Filters,
+  Order,
+  OrdersPage,
+  Stats,
+  ToolDeps,
+  ToolName,
+  TOOL_INPUT_SCHEMAS,
+  TOOL_RESULT_SCHEMAS,
+} from "@poc/shared";
+import type { ApiClient, ApiQuery } from "./api-client.js";
+
+const SET_FILTERS_TIMEOUT_MS = 15_000;
+const POLL_WAIT_CAP_MS = 25_000;
+const RAW_LIMIT_CAP = 50;
+
+type Inputs = { [N in ToolName]: z.output<(typeof TOOL_INPUT_SCHEMAS)[N]> };
+type Results = { [N in ToolName]: z.output<(typeof TOOL_RESULT_SCHEMAS)[N]> };
+
+export type ToolHandler<N extends ToolName> = (sub: string, input: Inputs[N]) => Promise<Results[N]>;
+export type ToolHandlers = { [N in ToolName]: ToolHandler<N> };
+
+function definedOnly(filters: Filters): Filters {
+  const entries = Object.entries(filters).filter(([, value]) => value !== undefined);
+  return Object.fromEntries(entries) as Filters;
+}
+
+export function mergeFilters(base: Filters, override: Filters | undefined): Filters {
+  return { ...definedOnly(base), ...definedOnly(override ?? {}) };
+}
+
+function filterQuery(filters: Filters): ApiQuery {
+  return { ...filters };
+}
+
+type QueryInput = Inputs["query_sales_data"];
+type QueryResult = Results["query_sales_data"];
+
+async function queryRaw(api: ApiClient, sub: string, input: QueryInput, filters: Filters): Promise<QueryResult> {
+  const limit = Math.min(input.limit ?? RAW_LIMIT_CAP, RAW_LIMIT_CAP);
+  const query = { ...filterQuery(filters), page: 1, page_size: limit };
+  const result = await api.get<OrdersPage>("/api/orders", sub, query);
+  if (!result.ok) return { status: "error", filters };
+  const rows: Order[] = result.data.rows.slice(0, limit);
+  return { status: "ok", filters, rows, total: result.data.total };
+}
+
+async function queryCalculated(api: ApiClient, sub: string, input: QueryInput, filters: Filters): Promise<QueryResult> {
+  const query = { ...filterQuery(filters), metric: input.metric ?? "revenue", group_by: input.group_by };
+  const result = await api.get<Stats>("/api/stats", sub, query);
+  if (!result.ok) return { status: "error", filters };
+  return { status: "ok", filters, stats: result.data };
+}
+
+function createQueryHandler(deps: ToolDeps, api: ApiClient): ToolHandler<"query_sales_data"> {
+  return async (sub, input) => {
+    const filters = input.use_ui_filters
+      ? mergeFilters(deps.store.currentFilters(sub), input.filters)
+      : mergeFilters({}, input.filters);
+    return input.view === "raw" ? queryRaw(api, sub, input, filters) : queryCalculated(api, sub, input, filters);
+  };
+}
+
+function createAssetLogHandler(api: ApiClient): ToolHandler<"get_asset_fetch_log"> {
+  return async (sub, input) => {
+    const result = await api.get<unknown>("/api/debug/asset-log", sub, { since: input.since, viewId: input.viewId });
+    if (!result.ok) return { status: "error", entries: [] };
+    const data = result.data as { entries?: unknown } | unknown[];
+    const entries = Array.isArray(data) ? data : data.entries;
+    return { status: "ok", entries: (Array.isArray(entries) ? entries : []) as Record<string, unknown>[] };
+  };
+}
+
+function createSetFiltersHandler(deps: ToolDeps): ToolHandler<"set_ui_filters"> {
+  return async (sub, input) => {
+    const { apply, ...rest } = input;
+    const filters = definedOnly(rest);
+    const kind = apply === true ? "apply" : "set_filters";
+    const result = await deps.coordinator.enqueue(sub, { kind, filters }, SET_FILTERS_TIMEOUT_MS);
+    return result.state === undefined ? { status: result.status } : { status: result.status, state: result.state };
+  };
+}
+
+function createAppHandlers(deps: ToolDeps): Pick<
+  ToolHandlers,
+  "report_ui_ready" | "mint_ui_token" | "sync_ui_state" | "poll_ui_commands" | "ack_ui_command"
+> {
+  return {
+    report_ui_ready: async (sub, input) => {
+      deps.coordinator.reportReady(sub, input);
+      return { status: "ok" };
+    },
+    mint_ui_token: async (sub, input) => {
+      const minted = await deps.issuer.mintUiToken(sub, input.viewId);
+      return { status: "ok", token: minted.token, exp: minted.exp };
+    },
+    sync_ui_state: async (sub, input) => {
+      deps.store.sync(sub, input);
+      return { status: "ok" };
+    },
+    poll_ui_commands: async (sub, input) => {
+      const waitMs = Math.min(input.wait_ms, POLL_WAIT_CAP_MS);
+      return { status: "ok", commands: await deps.coordinator.poll(sub, input.viewId, waitMs) };
+    },
+    ack_ui_command: async (sub, input) => {
+      deps.store.sync(sub, { viewId: input.viewId, snapshot: input.state, events: [] });
+      deps.coordinator.ack(sub, input);
+      return { status: "ok" };
+    },
+  };
+}
+
+function createModelHandlers(deps: ToolDeps): Pick<
+  ToolHandlers,
+  "open_sales_console" | "get_ui_status" | "get_ui_state" | "save_snapshot"
+> {
+  return {
+    open_sales_console: (sub, input) => deps.coordinator.open(sub, { open_id: input.open_id }, deps.env.openWaitMs),
+    get_ui_status: (sub, input) => deps.coordinator.status(sub, input.wait_ms ?? 0),
+    get_ui_state: async (sub, input) => deps.store.query(sub, input),
+    save_snapshot: async (sub, input) => deps.store.saveSnapshot(sub, input),
+  };
+}
+
+export function createHandlers(deps: ToolDeps, api: ApiClient): ToolHandlers {
+  return {
+    ...createModelHandlers(deps),
+    ...createAppHandlers(deps),
+    query_sales_data: createQueryHandler(deps, api),
+    set_ui_filters: createSetFiltersHandler(deps),
+    get_asset_fetch_log: createAssetLogHandler(api),
+  };
+}
