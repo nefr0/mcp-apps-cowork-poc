@@ -1,0 +1,80 @@
+# Test guide
+
+## 1. Local automated tests
+
+Run from the repo root.
+
+| Command | What it covers |
+| --- | --- |
+| `npm install` | Installs all workspaces |
+| `npm run build -ws --if-present` | Builds every package. Check at least 6 hashed `.js` files in `packages/web/dist/assets` and one shell HTML file |
+| `npm test` | Unit and component tests (vitest) in each package |
+| `npm run e2e` | Playwright specs against the test host in `e2e/` (host built on `ext-apps/app-bridge` plus an MCP client). Covers open (ready, failed, unconfirmed), state sync, `set_ui_filters`, handoff login |
+| `deploy/run-local.sh` then `deploy/smoke.sh` | Starts the three services and checks health on 8811, 8812, 8813 |
+
+Key expectations:
+
+- `npm test -w @poc/shared`: a 5000-row summary is under 1500 bytes.
+- MCP server tests: open resolves on `report_ui_ready`, returns `unconfirmed` at timeout, propagates `failed`. `set_ui_filters` acks and times out. App-only tools have visibility `["app"]`. A request without a token gets 401 with `resource_metadata`.
+- API tests: 401 with no token, 200 for each issuer, 401 for a wrong audience. `/assets/*.js` is `immutable`. Each asset request writes a log line.
+
+## 2. MCP Inspector
+
+Pinned: `@modelcontextprotocol/inspector` 2.18.0.
+
+1. `deploy/run-local.sh`.
+2. Start the Inspector and connect to `http://127.0.0.1:8812/mcp` (streamable HTTP). Complete OAuth against the auth service.
+3. Open the tool list. Expect 7 model-visible tools: `open_sales_console`, `get_ui_status`, `get_ui_state`, `query_sales_data`, `set_ui_filters`, `save_snapshot`, `get_asset_fetch_log`. The 5 app-only tools (`report_ui_ready`, `mint_ui_token`, `sync_ui_state`, `poll_ui_commands`, `ack_ui_command`) must not appear in the model list.
+4. Read `ui://sales-console/shell.html` and check `_meta.ui` (csp, domain, `prefersBorder`).
+
+The Inspector is only a partial MCP Apps host. It cannot answer host-behavior questions.
+
+## 3. Laptop run (real Claude)
+
+Claude Cowork and Desktop run on the Windows laptop. The server runs on the coder box, so the laptop reaches it through the tunnel.
+
+Setup on the coder box:
+
+1. `npm install`
+2. `deploy/gen-secrets.sh`
+3. Set `PUBLIC_WEB_URL`, `PUBLIC_MCP_URL`, `PUBLIC_AUTH_URL` to the tunnel hostnames.
+4. `deploy/run-local.sh`
+5. `deploy/tunnel.sh` (tunnel tool: see the script)
+6. `deploy/smoke.sh`, then from the laptop: all three public hosts answer health 200, `/mcp` returns 401 with `resource_metadata`, auth discovery shows the public issuer.
+7. `deploy/build-plugin.sh`. Check the zip has one `.claude-plugin/plugin.json`, no secrets, and the `.mcp.json` URL equals `PUBLIC_MCP_URL`.
+
+Who drives the laptop:
+
+| Mode | How |
+| --- | --- |
+| User manual | User uploads the zip (Customize > Plugins > Add > Upload plugin), connects the connector, signs in as `alice`, pastes the test prompts, reports what happens, and sends screenshots |
+| Agent via ssh to the Windows laptop | Agent copies the zip over, drives the app where automation allows, and reads logs on the coder box (`LOG_DIR`). Any step that needs a visual check or a sign-in click stays with the user |
+
+Run every prompt in Cowork first, then repeat in Desktop chat as the control. Record results in [experiments.md](experiments.md).
+
+### Restart note
+
+State is in memory and the tunnel may change. After any restart: rerun `deploy/run-local.sh` and `deploy/tunnel.sh`, then reconnect the connector in Claude. If a public URL changed, rebuild and re-upload the plugin, because the audience, `ui.domain` and `.mcp.json` all derive from `PUBLIC_MCP_URL`.
+
+## 4. Test prompts
+
+Use after the connector is connected. Each maps to experiments in [experiments.md](experiments.md).
+
+| # | Prompt | Checks | Experiment |
+| --- | --- | --- | --- |
+| 1 | "Open the sales console." | View renders. Tool result says `ready`, or `unconfirmed` followed by a `get_ui_status` call | E1, E2 |
+| 2 | "Open the sales console, then tell me which stage it reached and what user I am signed in as." | Handoff login reached `authed` and `data_ready` | E3 |
+| 3 | "What am I looking at in the console right now?" | Model answers from `updateModelContext` or `get_ui_state` without the 5000 rows in context | E7 |
+| 4 | "Show only EMEA software orders that are paid, then tell me the total revenue." | `set_ui_filters` applies, then `query_sales_data` with `use_ui_filters` returns a server-side total | E7 |
+| 5 | "Show the asset fetch log and say which chunks came from cache." | `get_asset_fetch_log`: network vs cache per chunk | E6 |
+| 6 | Click "Ask Claude about this view", then "Save snapshot", then "Server recalculation" in the UI. | Prompt button posts into chat. Tool buttons call the server | E7 |
+| 7 | "Close this and open the sales console again." Repeat in a new chat and after a server restart. | Reopen behavior and chunk caching | E6 |
+
+For E4 and E5 (login variants), the agent or user sets the experiment flags in env, restarts, and reruns prompt 2. E5 needs `ALLOW_INFRAME_LOGIN`.
+
+## 5. What to capture
+
+- Screenshot of the rendered view (or the error text).
+- The tool result JSON of `open_sales_console`.
+- Asset log lines (`LOG_DIR`) for the run, and the output of `get_asset_fetch_log`.
+- Which Claude app, which chat type, date and time.

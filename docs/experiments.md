@@ -1,0 +1,43 @@
+# Experiments
+
+Fill in the Result and Evidence cells during the laptop run. Cells stay empty until then. Run every row in Claude Cowork and in Claude Desktop chat (control). Procedure and prompts: [test-guide.md](test-guide.md).
+
+Result values: `pass`, `fail`, `partial`, `not run`, plus a short note. Evidence: screenshot file, log path or tool output reference.
+
+| ID | Question | Pass condition | Cowork result | Cowork evidence | Desktop chat result | Desktop chat evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| E1 | Does `open_sales_console` return `ready`, or only `unconfirmed`? Does the host render the view before the tool result? | `ready` within `OPEN_WAIT_MS`. If `unconfirmed`, `get_ui_status` later returns `ready` | | | | |
+| E2 | Does the website iframe render (`frameDomains`), or does the shell report `iframe_no_hello`? | Hello arrives within 8 s | | | | |
+| E3 | Does token handoff login reach `authed` and `data_ready`? | `/api/me` and first `/api/orders` succeed with the handoff token | | | | |
+| E4 | Does link login work (`openLink` to the default browser, then poll)? | Iframe receives a token after browser sign-in | | | | |
+| E5 | Does in-frame redirect login work (`ALLOW_INFRAME_LOGIN`, partitioned cookies)? | Sign-in completes inside the frame and the session survives a reload | | | | |
+| E6 | Are website chunks cached when reopening: same chat, new chat, after server restart? | Per chunk, network vs cache (asset log plus `transferSize` 0). Hashed chunks should hit cache on reopen | | | | |
+| E7 | Does the model see UI state and can it act on the UI? Four checks: `updateModelContext` visible to the model, prompt button, tool button, `set_ui_filters` | Model quotes the snapshot. Prompt appears in chat. Tool button result appears in state. Filters change in the UI | | | | |
+| CIMD | Does Claude register through CIMD, or fall back to DCR? | Auth log shows a CIMD metadata fetch, or a `/register` call | | | | |
+
+## E6 detail
+
+| Scenario | Chunks from network | Chunks from cache | Notes |
+| --- | --- | --- | --- |
+| First open | | | |
+| Reopen in same chat | | | |
+| Open in a new chat | | | |
+| Open after server restart | | | |
+
+## E7 detail
+
+| Check | Cowork | Desktop chat |
+| --- | --- | --- |
+| `updateModelContext` snapshot visible to model | | |
+| "Ask Claude about this view" posts a prompt | | |
+| "Save snapshot" and "Server recalculation" call tools | | |
+| `set_ui_filters` changes the UI and returns `applied` | | |
+
+## Known unknowns going in
+
+- Whether Cowork renders MCP Apps at all. No source names it.
+- Whether a plugin-bundled connector may use `frameDomains` (custom-connector gating).
+- Whether the host renders the view before or after the tool result.
+- Whether the host accepts view `tools/call` while the originating call is in flight.
+- The remote tool call timeout. Docs state 45 s only for view-registered app tools.
+- Third-party cookie behavior inside the frame, per browser.
