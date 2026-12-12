@@ -23,6 +23,10 @@ export function createStaticRouter(env: Env, webDist: string): Router {
       },
     }),
   );
+  // express.static ignores dot dirs; inline mode reads the build manifest from here.
+  router.get("/.vite/manifest.json", (_req, res) => {
+    res.sendFile(join(webDist, ".vite", "manifest.json"), { etag: true, cacheControl: false, dotfiles: "allow", headers: { "Cache-Control": "no-cache" } });
+  });
   router.use(
     express.static(webDist, {
       etag: true,

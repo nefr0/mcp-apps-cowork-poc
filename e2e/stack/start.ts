@@ -33,6 +33,8 @@ function serviceEnv(logDir: string, port: number): NodeJS.ProcessEnv {
     PUBLIC_AUTH_URL: AUTH_URL,
     DEMO_USER_PASSWORD: DEMO_PASSWORD,
     OPEN_WAIT_MS: "15000",
+    // Test host and its sandbox origin use random local ports.
+    FRAME_ANCESTORS: "http://localhost:* http://127.0.0.1:*",
     LOG_DIR: logDir,
   };
 }
