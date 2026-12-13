@@ -5,7 +5,7 @@ import startStack from "./start.js";
 import { getAccessToken } from "./token.js";
 import { MCP_URL } from "./urls.js";
 
-const EXPECTED_MODEL = 7;
+const EXPECTED_MODEL = 8;
 const EXPECTED_APP_ONLY = 5;
 
 function visibilityOf(meta: Record<string, unknown> | undefined): string[] {

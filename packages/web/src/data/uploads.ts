@@ -60,8 +60,8 @@ function readBase64(file: Blob): Promise<string> {
 }
 
 /** Message for the host composer. The image is inlined only when small enough. */
-export async function buildAttachPayload(detail: UploadDetail, file: File): Promise<AttachPayload> {
-  const inlineImage = detail.kind === "image" && file.size <= MAX_ATTACH_IMAGE_BYTES;
+export async function buildAttachPayload(detail: UploadInfo & { excerpt?: string }, file?: File): Promise<AttachPayload> {
+  const inlineImage = detail.kind === "image" && file !== undefined && file.size <= MAX_ATTACH_IMAGE_BYTES;
   const note = `I uploaded ${detail.name}: ${detail.summary}.`;
   const payload: AttachPayload = { id: detail.id, name: detail.name, mime: detail.mime, note };
   if (detail.excerpt) payload.excerpt = detail.excerpt;

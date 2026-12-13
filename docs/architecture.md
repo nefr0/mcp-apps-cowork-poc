@@ -6,10 +6,10 @@ Spec facts come from the MCP Apps extension (`io.modelcontextprotocol/ui`, spec 
 
 | Component | Package | Port | Job |
 | --- | --- | --- | --- |
-| MCP server | `packages/mcp-server` | 8812 | `/mcp` (stateless streamable HTTP), protected resource metadata, 12 tools, state store, token minter, JWKS, `ui://` resource |
+| MCP server | `packages/mcp-server` | 8812 | `/mcp` (stateless streamable HTTP), protected resource metadata, 13 tools, state store, token minter, JWKS, `ui://` resource |
 | Shell | `packages/mcp-shell` | - | Single HTML file served as `ui://sales-console/shell.html`. Runs the MCP Apps `App`, creates the website iframe, relays bridge messages |
 | Website | `packages/web` | 8811 (via api) | React app. Standalone, iframe and inline entries. Lazy routes Dashboard, Orders, Analytics, Settings |
-| API | `packages/api` | 8811 | `/api/*`, static website, asset log, dual-issuer JWT middleware, telemetry, link login |
+| API | `packages/api` | 8811 | `/api/*`, in-memory upload store, static website, asset log, dual-issuer JWT middleware, telemetry, link login |
 | Auth | `packages/auth` | 8813 | OIDC issuer (`oidc-provider`), users `alice` and `bob` |
 | Shared | `packages/shared` | - | zod schemas, bridge protocol, `summarize()`, `loadEnv()`, ports (interfaces) |
 
@@ -33,13 +33,14 @@ flowchart TD
 
 ## Tools
 
-12 tools. Every result carries a `status` string. Input is validated with zod. Five tools are app-only: the host must hide them from the model and only accept `tools/call` for them from the view.
+13 tools. Every result carries a `status` string. Input is validated with zod. Five tools are app-only: the host must hide them from the model and only accept `tools/call` for them from the view.
 
 | Tool | Visibility | Input | Result |
 | --- | --- | --- | --- |
 | `open_sales_console` | model, app | `{open_id?, mode?: "iframe"\|"inline", filters?}` | `{status: "ready"\|"failed"\|"unconfirmed", stage, reason?, viewId, waited_ms}`. Declares `_meta.ui.resourceUri`. Blocks until the view reports ready, failed, or `OPEN_WAIT_MS` |
 | `get_ui_status` | model | `{wait_ms?: 0..25000}` | Same shape as `open_sales_console`. Follow-up after `unconfirmed` |
 | `get_ui_state` | model | `{source: "backend"\|"user"\|"both", detail: "summary"\|"raw", since?, limit?: <=50}` | Fetch summaries, user actions, calc results from the state store |
+| `get_uploaded_file` | model | `{id?: string (default newest, or "latest"), mode: "summary"\|"text"\|"image", max_bytes?: 256..32000}` | `{status: "ok"\|"not_found"\|"too_large"\|"unsupported"\|"error", file?, truncated?, message?}`. `text` and `image` leave the result as extra content blocks, never in `structuredContent` or the event log. Image mode returns a block only for raw files up to 750 KB |
 | `query_sales_data` | model, app | `{view: "raw"\|"calculated", use_ui_filters?, filters?, metric?, group_by?, limit?: <=50}` | `{status: "ok"\|"error", filters, rows?, total?, stats?, message?}`. Rows or aggregates, fetched server-side from the API; `message` gives the cause on error |
 | `set_ui_filters` | model | `{region?, category?, status?, date_from?, date_to?, apply?}` | `{status: "applied"\|"failed"\|"no_active_view"\|"timeout", state?, message?}`. Filters merge into the view's applied set; `apply: true` also posts the scenario to `POST /api/actions/apply` (state then carries `growth_pct`, `projected_revenue`). Blocks until the view acks; ack `ok: false` gives `failed` with `message` |
 | `save_snapshot` | model, app | `{label}` | `{id, summary}` |
@@ -102,6 +103,7 @@ Envelope: `{poc: "bridge", ver: 1, type, id?, payload}`. Both sides check the ex
 | web to shell | `ui:prompt` | `{text}` |
 | web to shell | `ui:tool` | `{name, args}` |
 | web to shell | `ui:openLink` | `{url}` |
+| web to shell | `ui:attach` | `{id, name, mime, note, excerpt?, image?: {mimeType, data}}`. "Send to Claude": the shell turns it into one `app.sendMessage` |
 | web to shell | `cmd:ack` | command result |
 | web to shell | `view:result` | `{ok, result?, error?}`, same `id` as the `view:call` |
 | shell to web | `init` | `{viewId, filters, mode}` |
@@ -126,6 +128,15 @@ The shell registers four tools on the App itself (`app.registerTool`, before `co
 Call path: host `tools/call` to the App callback (`view-tools.ts`), `BridgeRelay.viewCall`, `view:call` to the website, handler in `CommandBridge`, `view:result` back, `CallToolResult` (JSON text plus `structuredContent`). The relay waits up to 10 s for the website to be ready (else `view_not_ready`) and 30 s per call. Expiry gives an `isError` result `{"error":"timeout","note":"action may have happened"}`.
 
 When the host lists the `view_*` tools, prefer them. Otherwise use the server tools `set_ui_filters` (queued command, polled by the shell) and `get_ui_state` (history, not the live screen). `BRIDGE_VER` stays 1: the two new message types are additive.
+
+## Uploads (E9)
+
+The user drops or picks a file in the website (`UploadButton`, Dashboard). Two ways to the model:
+
+- Tool route: `POST /api/uploads?name=` (raw body, 5 MB cap, memory only, per user: 10 files / 20 MB) sniffs the type by magic bytes (csv, txt, json, pdf, png, jpeg; the client `Content-Type` and extension are never trusted) and returns a summary. The web emits a `file_uploaded` action, so the model context mentions it, and `view_get_state` / `get_ui_state` list `uploads`. The model reads the file with `get_uploaded_file` (`summary`, `text`, `image`).
+- Attach route: "Send to Claude" sends `ui:attach`; the shell builds the `ui/message` content from the capabilities the host reported in `ui/initialize` (`getHostCapabilities().message`): always a text note with the upload id, plus an `image` block when the host reports `image` (raw image up to 750 KB), else a `resource` block with an excerpt when it reports `resource`. `ui/message` is prefilled in the composer, not auto-sent.
+
+The host capabilities are logged first (`report_ui_ready` `host`, in `logs/mcp-events.jsonl`), because `updateModelContext` stays text-only until a live run shows which modalities the host takes. Chips come from `GET /api/uploads` on mount, so they survive leaving the Dashboard tab. `BRIDGE_VER` stays 1.
 
 ## State store and context hygiene
 

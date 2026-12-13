@@ -70,7 +70,7 @@ function createBridge(frame: HTMLIFrameElement): AppBridge {
       serverTools: {},
       serverResources: {},
       updateModelContext: { text: {}, structuredContent: {} },
-      message: { text: {} },
+      message: { text: {}, image: {} },
     },
     { hostContext: { theme: "light", displayMode: "inline", availableDisplayModes: ["inline"] } },
   );

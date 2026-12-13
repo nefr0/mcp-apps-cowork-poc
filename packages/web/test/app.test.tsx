@@ -19,6 +19,7 @@ const CSV_DETAIL = {
   excerpt: "a,b\n1,2",
 };
 let uploadStatus = 201;
+let storedUploads: unknown[] = [];
 
 function uploadAnswer(url: URL): Response {
   if (uploadStatus !== 201) return jsonResponse({ error: "rejected" }, uploadStatus);
@@ -44,7 +45,7 @@ function answer(url: URL): Response {
     return jsonResponse({ metric: "revenue", group_by: group ?? undefined, total: 250, count: 3, groups });
   }
   if (path === "/api/uploads" && method === "POST") return uploadAnswer(url);
-  if (path === "/api/uploads") return jsonResponse([CSV_DETAIL]);
+  if (path === "/api/uploads") return jsonResponse(storedUploads);
   if (path === "/api/actions/apply") return jsonResponse({ status: "applied", filters: {}, matched: 3, revenue: 300, avg_order: 100, growth_pct: 0, projected_revenue: 300 });
   return jsonResponse({ error: "not_found" }, 404);
 }
@@ -66,6 +67,7 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/");
   configureApi({ baseUrl: "" });
   uploadStatus = 201;
+  storedUploads = [];
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
     method = init?.method ?? "GET";
@@ -265,7 +267,8 @@ describe("upload", () => {
     const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "big.csv", { type: "text/csv" });
     fireEvent.change(screen.getByTestId("upload-input"), { target: { files: [big] } });
     await screen.findByTestId("upload-error");
-    expect(calls.some((url) => url.pathname === "/api/uploads")).toBe(false);
+    const posted = (fetch as unknown as { mock: { calls: Array<[string, RequestInit]> } }).mock.calls.some(([, init]) => init?.method === "POST");
+    expect(posted).toBe(false);
   });
 
   it("Send to Claude attaches the id, note and excerpt", async () => {
@@ -278,6 +281,7 @@ describe("upload", () => {
   });
 
   it("view_get_state lists the uploads", async () => {
+    storedUploads = [CSV_DETAIL];
     const transport = new FakeTransport();
     await renderApp(transport);
     let state: Record<string, unknown> | undefined;
@@ -285,6 +289,16 @@ describe("upload", () => {
       state = await transport.viewHandler?.("view_get_state", { detail: "summary" });
     });
     expect(state?.uploads).toEqual([{ id: "up-1", name: "sales.csv", kind: "csv", size: 20 }]);
+  });
+
+  it("restores chips from the API when the tab is opened again", async () => {
+    storedUploads = [CSV_DETAIL];
+    const transport = new FakeTransport();
+    await renderApp(transport);
+    expect((await screen.findByTestId("upload-chip")).textContent).toContain("sales.csv");
+    fireEvent.click(screen.getByTestId("upload-send"));
+    await waitFor(() => expect(transport.attach).toHaveBeenCalledTimes(1));
+    expect(transport.attach.mock.calls[0]?.[0]).toMatchObject({ id: "up-1", note: expect.stringContaining("sales.csv") });
   });
 
   it("disables Send to Claude in standalone mode", async () => {

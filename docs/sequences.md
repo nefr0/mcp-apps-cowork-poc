@@ -159,6 +159,27 @@ sequenceDiagram
   Note over Shell,Host: site not ready in 10 s returns view_not_ready. No result in 30 s returns isError timeout
 ```
 
+## 4c. Upload a file
+
+```mermaid
+sequenceDiagram
+  participant User
+  participant Web
+  participant API
+  participant Shell
+  participant Host
+  participant Model
+  User->>Web: pick or drop a file
+  Web->>API: POST /api/uploads?name= (raw body)
+  API-->>Web: 201 UploadDetail (type sniffed, summary)
+  Web->>Shell: state:event action file_uploaded {id, name, kind, summary}
+  Shell->>Host: updateModelContext (text)
+  Model->>API: get_uploaded_file via MCP (summary, text or image)
+  User->>Web: Send to Claude
+  Web->>Shell: ui:attach {id, note, excerpt?, image?}
+  Shell->>Host: ui/message (text note, plus image or resource if the host reported it)
+```
+
 ## 5. Buttons
 
 ```mermaid

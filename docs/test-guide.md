@@ -10,8 +10,8 @@ Run from the repo root.
 | `npm run build --workspaces --if-present` | Builds every package. Check at least 6 hashed `.js` files in `packages/web/dist/assets` and one `packages/mcp-shell/dist/index.html` |
 | `npm test --workspaces --if-present` | Unit and component tests (vitest) in each package |
 | `npm run typecheck --workspaces --if-present` | `tsc --noEmit` per package, sources and tests |
-| `npm run e2e` | Playwright specs against the test host in `e2e/` (host built on `ext-apps/app-bridge` plus an MCP client). Covers open (ready, failed, unconfirmed), state sync, `set_ui_filters`, handoff login, view tools (`listViewTools`/`callViewTool` through the app bridge, spec `view-tools.spec.ts`) |
-| `npm run tools:list -w @poc/e2e` | Starts the stack, gets a token by scripted PKCE, lists tools with `@modelcontextprotocol/client`. Exits 0 only with 7 model-visible and 5 app-only tools |
+| `npm run e2e` | Playwright specs against the test host in `e2e/` (host built on `ext-apps/app-bridge` plus an MCP client). Covers open (ready, failed, unconfirmed), state sync, `set_ui_filters`, handoff login, view tools (`listViewTools`/`callViewTool` through the app bridge, spec `view-tools.spec.ts`), upload and attach (`upload.spec.ts`; the test host reports `message: {text, image}`) |
+| `npm run tools:list -w @poc/e2e` | Starts the stack, gets a token by scripted PKCE, lists tools with `@modelcontextprotocol/client`. Exits 0 only with 8 model-visible and 5 app-only tools |
 | `bash deploy/run-local.sh` then `bash deploy/smoke.sh local` | Starts the three services (needs `.env.local`, logs and pids in `logs/`) and checks health on 8811, 8812, 8813, the `/mcp` 401 challenge, PRM and issuer. `bash deploy/stop-local.sh` stops them |
 | `bash deploy/smoke.sh public` | Same checks against the `PUBLIC_*` URLs through the tunnel |
 
@@ -27,7 +27,7 @@ Pinned: `@modelcontextprotocol/inspector` 2.18.0.
 
 1. `deploy/run-local.sh`.
 2. Start the Inspector and connect to `http://127.0.0.1:8812/mcp` (streamable HTTP). Complete OAuth against the auth service.
-3. Open the tool list. Expect 7 model-visible tools: `open_sales_console`, `get_ui_status`, `get_ui_state`, `query_sales_data`, `set_ui_filters`, `save_snapshot`, `get_asset_fetch_log`. The 5 app-only tools (`report_ui_ready`, `mint_ui_token`, `sync_ui_state`, `poll_ui_commands`, `ack_ui_command`) must not appear in the model list.
+3. Open the tool list. Expect 8 model-visible tools: `open_sales_console`, `get_ui_status`, `get_ui_state`, `query_sales_data`, `set_ui_filters`, `save_snapshot`, `get_asset_fetch_log`, `get_uploaded_file`. The 5 app-only tools (`report_ui_ready`, `mint_ui_token`, `sync_ui_state`, `poll_ui_commands`, `ack_ui_command`) must not appear in the model list.
 4. Read `ui://sales-console/shell.html` and check `_meta.ui` (csp, domain, `prefersBorder`).
 
 `npm run tools:list -w @poc/e2e` is the scripted version of step 3.
@@ -72,6 +72,7 @@ Use after the connector is connected. Each maps to experiments in [experiments.m
 | 3 | "What am I looking at in the console right now?" | Model answers from `updateModelContext` or `get_ui_state` without the 5000 rows in context | E7 |
 | 4 | "Show only EMEA software orders that are paid, then tell me the total revenue." | `set_ui_filters` applies, then `query_sales_data` with `use_ui_filters` returns a server-side total | E7 |
 | 4b | "Go to the orders tab and filter to EMEA." | If the host lists the `view_*` tools, the model uses `view_navigate` and `view_set_filters` and the live UI changes. Otherwise it falls back to `set_ui_filters` | E8 |
+| 4c | Upload a csv with "Choose file" (then drag a png onto the box). Ask: "What is in the file I uploaded?" Then press "Send to Claude" on the png chip. | Chip appears. Model reads the file with `get_uploaded_file`. The composer gets a text note, and an image if the host takes it. `host` capabilities are in `logs/mcp-events.jsonl` | E9 |
 | 5 | "Show the asset fetch log and say which chunks came from cache." | `get_asset_fetch_log`: network vs cache per chunk | E6 |
 | 6 | Click "Ask Claude about this view", then "Save snapshot", then "Server recalculation" in the UI. | Prompt button posts into chat. Tool buttons call the server | E7 |
 | 7 | "Close this and open the sales console again." Repeat in a new chat and after a server restart. | Reopen behavior and chunk caching | E6 |

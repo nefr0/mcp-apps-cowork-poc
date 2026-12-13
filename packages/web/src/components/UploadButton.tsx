@@ -1,13 +1,14 @@
-import type { UploadDetail } from "@poc/shared/browser";
-import { useRef, useState, type DragEvent } from "react";
+import type { UploadInfo } from "@poc/shared/browser";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useTransport } from "../context/transport";
 import { summarizeAction } from "../data/actions";
-import { buildAttachPayload, uploadFile } from "../data/uploads";
+import { buildAttachPayload, listUploads, uploadFile } from "../data/uploads";
 import { Icon } from "./Icons";
 
 interface Chip {
-  detail: UploadDetail;
-  file: File;
+  detail: UploadInfo & { excerpt?: string };
+  /** Present only for files uploaded in this mount; stored chips have no local bytes. */
+  file?: File;
 }
 
 const PICKER_BLOCKED = "File picker blocked here. Drag a file onto this box.";
@@ -20,6 +21,21 @@ export function UploadButton() {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const standalone = transport.mode === "standalone";
+
+  // The store lives in the API, so chips survive leaving and re-entering the Dashboard tab.
+  useEffect(() => {
+    let active = true;
+    void listUploads(transport).then((stored) => {
+      if (!active || !stored) return;
+      setChips((current) => {
+        const known = new Set(current.map((chip) => chip.detail.id));
+        return [...current, ...stored.filter((info) => !known.has(info.id)).map((detail) => ({ detail }))];
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [transport]);
 
   async function take(files: FileList | null) {
     const file = files?.[0];

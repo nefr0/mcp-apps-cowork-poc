@@ -14,6 +14,7 @@ Result values: `pass`, `fail`, `partial`, `not run`, plus a short note. Evidence
 | E6 | Are website chunks cached when reopening: same chat, new chat, after server restart? | Per chunk, network vs cache (asset log plus `transferSize` 0). Hashed chunks should hit cache on reopen | | | | |
 | E7 | Does the model see UI state and can it act on the UI? Four checks: `updateModelContext` visible to the model, prompt button, tool button, `set_ui_filters` | Model quotes the snapshot. Prompt appears in chat. Tool button result appears in state. Filters change in the UI | | | | |
 | E8 | Does the host list and call the view tools the app registers (`tools/list`, `tools/call` over the app bridge)? | Model sees `view_navigate`, `view_set_filters`, `view_get_state`, `view_click_action` and a call changes the visible UI | | | | |
+| E9 | Upload: does the picker open, does drag-drop work, which `host.message` / `updateModelContext` modalities are reported, does the model read the file via tool / attach? | Chip appears after pick and after drop. `host` capabilities are in `logs/mcp-events.jsonl`. The model reads the file through `get_uploaded_file`, and the attach message reaches the composer | | | | |
 | CIMD | Does Claude register through CIMD, or fall back to DCR? | Auth log shows a CIMD metadata fetch, or a `/register` call | | | | |
 
 ## E6 detail
@@ -44,6 +45,20 @@ Result values: `pass`, `fail`, `partial`, `not run`, plus a short note. Evidence
 | `view_get_state` returns `route` and filters of the live screen | | |
 | `view_click_action` `save_snapshot` saves a snapshot | | |
 
+## E9 detail
+
+| Check | Cowork | Desktop chat |
+| --- | --- | --- |
+| "Choose file" opens the picker in the nested frame | | |
+| Drag-drop onto the box uploads | | |
+| `report_ui_ready` `host` capabilities (`message`, `updateModelContext`) | | |
+| `file_uploaded` appears in the model context | | |
+| Model reads the csv through `get_uploaded_file` `summary` | | |
+| Model sees the png through `get_uploaded_file` `image` | | |
+| "Send to Claude" fills the composer (text note) | | |
+| Image block accepted in the composer (if host reports `image`) | | |
+| Chips are still there after Orders and back to Dashboard | | |
+
 ## Known unknowns going in
 
 - Whether Cowork renders MCP Apps at all. No source names it.
@@ -51,4 +66,5 @@ Result values: `pass`, `fail`, `partial`, `not run`, plus a short note. Evidence
 - Whether the host renders the view before or after the tool result.
 - Whether the host accepts view `tools/call` while the originating call is in flight.
 - The remote tool call timeout. Docs state 45 s only for view-registered app tools.
+- Whether `<input type=file>` and drag-drop work inside the nested sandbox, and whether the composer takes image or resource blocks.
 - Third-party cookie behavior inside the frame, per browser.
