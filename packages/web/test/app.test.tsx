@@ -8,6 +8,25 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
+const CSV_DETAIL = {
+  id: "up-1",
+  name: "sales.csv",
+  kind: "csv",
+  mime: "text/csv",
+  size: 20,
+  created_at: 1,
+  summary: "CSV, 3 rows, columns a, b",
+  excerpt: "a,b\n1,2",
+};
+let uploadStatus = 201;
+
+function uploadAnswer(url: URL): Response {
+  if (uploadStatus !== 201) return jsonResponse({ error: "rejected" }, uploadStatus);
+  return jsonResponse({ ...CSV_DETAIL, name: url.searchParams.get("name") }, 201);
+}
+
+let method = "GET";
+
 function answer(url: URL): Response {
   const path = url.pathname;
   if (path === "/api/me") return jsonResponse({ sub: "alice", name: "Alice Doe" });
@@ -24,6 +43,8 @@ function answer(url: URL): Response {
     const groups = group === "month" ? [{ key: "2026-01", value: 100, count: 1 }, { key: "2026-02", value: 150, count: 2 }] : group === "region" ? [{ key: "emea", value: 200, count: 2 }, { key: "na", value: 50, count: 1 }] : [];
     return jsonResponse({ metric: "revenue", group_by: group ?? undefined, total: 250, count: 3, groups });
   }
+  if (path === "/api/uploads" && method === "POST") return uploadAnswer(url);
+  if (path === "/api/uploads") return jsonResponse([CSV_DETAIL]);
   if (path === "/api/actions/apply") return jsonResponse({ status: "applied", filters: {}, matched: 3, revenue: 300, avg_order: 100, growth_pct: 0, projected_revenue: 300 });
   return jsonResponse({ error: "not_found" }, 404);
 }
@@ -44,8 +65,10 @@ beforeEach(() => {
   calls = [];
   window.history.replaceState({}, "", "/");
   configureApi({ baseUrl: "" });
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+  uploadStatus = 201;
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
+    method = init?.method ?? "GET";
     calls.push(url);
     return answer(url);
   }));
@@ -203,5 +226,72 @@ describe("website app", () => {
     const calc = screen.getByRole("region", { name: "Calculations" });
     expect(within(calc).getByText("emea")).toBeDefined();
     expect(within(calc).getByText("80% of revenue")).toBeDefined();
+  });
+});
+
+describe("upload", () => {
+  const csvFile = () => new File(["a,b\n1,2"], "sales.csv", { type: "text/csv" });
+
+  it("uploads from the picker, shows a chip and emits file_uploaded with the id", async () => {
+    const transport = new FakeTransport();
+    await renderApp(transport);
+    fireEvent.change(screen.getByTestId("upload-input"), { target: { files: [csvFile()] } });
+    await screen.findByTestId("upload-chip");
+    expect(transport.eventsOfKind("action")).toContainEqual(expect.stringMatching(/file_uploaded.*"id":"up-1"/));
+    const post = (fetch as unknown as { mock: { calls: Array<[string, RequestInit]> } }).mock.calls.find(([, init]) => init?.method === "POST");
+    expect(post?.[0]).toBe("/api/uploads?name=sales.csv");
+  });
+
+  it("accepts a dropped file", async () => {
+    const transport = new FakeTransport();
+    await renderApp(transport);
+    fireEvent.drop(screen.getByTestId("upload-drop"), { dataTransfer: { files: [csvFile()] } });
+    await screen.findByTestId("upload-chip");
+  });
+
+  it.each([
+    [413, /over 5 MB/],
+    [415, /not supported/],
+  ])("shows upload-error for a %i answer", async (status, message) => {
+    uploadStatus = status;
+    await renderApp(new FakeTransport());
+    fireEvent.change(screen.getByTestId("upload-input"), { target: { files: [csvFile()] } });
+    expect((await screen.findByTestId("upload-error")).textContent).toMatch(message);
+    expect(screen.queryByTestId("upload-chip")).toBeNull();
+  });
+
+  it("rejects an oversize file before sending it", async () => {
+    await renderApp(new FakeTransport());
+    const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "big.csv", { type: "text/csv" });
+    fireEvent.change(screen.getByTestId("upload-input"), { target: { files: [big] } });
+    await screen.findByTestId("upload-error");
+    expect(calls.some((url) => url.pathname === "/api/uploads")).toBe(false);
+  });
+
+  it("Send to Claude attaches the id, note and excerpt", async () => {
+    const transport = new FakeTransport();
+    await renderApp(transport);
+    fireEvent.change(screen.getByTestId("upload-input"), { target: { files: [csvFile()] } });
+    fireEvent.click(await screen.findByTestId("upload-send"));
+    await waitFor(() => expect(transport.attach).toHaveBeenCalledTimes(1));
+    expect(transport.attach.mock.calls[0]?.[0]).toMatchObject({ id: "up-1", mime: "text/csv", excerpt: "a,b\n1,2", note: expect.stringContaining("sales.csv") });
+  });
+
+  it("view_get_state lists the uploads", async () => {
+    const transport = new FakeTransport();
+    await renderApp(transport);
+    let state: Record<string, unknown> | undefined;
+    await act(async () => {
+      state = await transport.viewHandler?.("view_get_state", { detail: "summary" });
+    });
+    expect(state?.uploads).toEqual([{ id: "up-1", name: "sales.csv", kind: "csv", size: 20 }]);
+  });
+
+  it("disables Send to Claude in standalone mode", async () => {
+    const transport = new FakeTransport("standalone");
+    await renderApp(transport);
+    fireEvent.change(screen.getByTestId("upload-input"), { target: { files: [csvFile()] } });
+    expect((await screen.findByTestId("upload-send") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/only inside Claude/)).toBeDefined();
   });
 });

@@ -54,6 +54,23 @@ describe("open sequence", () => {
     relay.stop();
   });
 
+  it("carries the host capabilities in the shell_ready report", async () => {
+    const caps = { message: { text: {}, image: {} }, updateModelContext: { text: {} }, sandbox: { permissions: {} } };
+    const { callsTo, relay } = createRelay({}, {}, caps);
+    relay.setToolInput({});
+    await relay.start();
+    expect(callsTo("report_ui_ready")[0]?.arguments).toMatchObject({
+      stage: "shell_ready",
+      host: {
+        message: ["text", "image"],
+        updateModelContext: ["text"],
+        sandbox: { permissions: {} },
+        version: { name: "fake-host", version: "1.0.0" },
+      },
+    });
+    relay.stop();
+  });
+
   it("waits for tool input but proceeds after the grace period", async () => {
     const { relay, callsTo } = createRelay({}, { inputGraceMs: 500 });
     const startPromise = relay.start();
@@ -353,5 +370,18 @@ describe("view calls", () => {
     await vi.advanceTimersByTimeAsync(0);
     relay.stop();
     await expect(pending).resolves.toMatchObject({ ok: false, error: "stopped" });
+  });
+});
+
+describe("ui:attach", () => {
+  const payload = { id: "up-1", name: "pixel.png", mime: "image/png", note: "I uploaded pixel.png", image: { mimeType: "image/png", data: "AAAA" } };
+
+  it("sends the composer message through sendMessage", async () => {
+    const { relay, app } = createRelay({}, {}, { message: { text: {}, image: {} } });
+    relay.handle(fromWeb("ui:attach", payload));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.sendMessage).toHaveBeenCalledTimes(1);
+    expect(app.sendMessage.mock.calls[0]?.[0]?.content.map((block) => block.type)).toEqual(["text", "image"]);
+    relay.stop();
   });
 });

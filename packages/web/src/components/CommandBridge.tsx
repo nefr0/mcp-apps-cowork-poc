@@ -13,6 +13,7 @@ import { useLocation, useNavigate } from "react-router";
 import { useTransport } from "../context/transport";
 import { useView } from "../context/view";
 import { saveSnapshot, serverRecalc, summarizeAction } from "../data/actions";
+import { listUploads } from "../data/uploads";
 import { ordersQuery, postApply, PREVIEW_PAGE_SIZE, statsQuery } from "../data/api";
 
 type ViewHandle = ReturnType<typeof useView>;
@@ -67,6 +68,7 @@ const TAB_PATHS: Record<ViewTab, string> = {
 };
 const SUMMARY_LIMIT = 1500;
 const RAW_ROW_LIMIT = 25;
+const UPLOAD_LIMIT = 5;
 
 interface ViewContext extends CommandContext {
   navigate: (path: string) => void;
@@ -113,11 +115,13 @@ async function getState(args: { detail: "summary" | "raw" }, context: ViewContex
     queryClient.fetchQuery(ordersQuery(transport, view.applied, { page: 1, pageSize })),
     queryClient.fetchQuery(statsQuery(transport, view.applied, "revenue")),
   ]);
+  const uploads = await listUploads(transport);
   const base = {
     route: context.currentRoute(),
     filters: view.applied,
     draft: view.draft,
     kpis: { revenue: totals.total, orders: totals.count, matched: page.total },
+    ...(uploads ? { uploads: uploads.slice(0, UPLOAD_LIMIT).map((upload) => ({ id: upload.id, name: upload.name, kind: upload.kind, size: upload.size })) } : {}),
   };
   if (args.detail === "raw") return { ...base, rows: page.rows.slice(0, RAW_ROW_LIMIT) };
   return fitSummary(base, page.rows);

@@ -5,6 +5,7 @@ import { saveSnapshot, serverRecalc, summarizeAction } from "../data/actions";
 import { useStats } from "../data/api";
 import { describeFilters, formatInteger, formatMoney } from "../data/format";
 import { Icon } from "./Icons";
+import { UploadButton } from "./UploadButton";
 
 const RESULT_LIMIT = 1800;
 
@@ -79,6 +80,7 @@ export function ActionBar() {
           Server recalculation
         </button>
       </div>
+      <UploadButton />
       {standalone ? <p className="panel-note">These three talk to Claude, so they work only when this page is open inside Claude.</p> : null}
       {error ? <p className="notice notice-error">{error}</p> : null}
       {result ? (
