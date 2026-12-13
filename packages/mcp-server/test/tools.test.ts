@@ -237,3 +237,15 @@ describe("registerShellResource", () => {
     expect(text).toContain("poc-web-origin");
   });
 });
+
+describe("open_sales_console entry point", () => {
+  it("declares the global entrypoint only on open_sales_console", async () => {
+    const client = await connect(fakeDeps());
+    const { tools } = await client.listTools();
+    for (const tool of tools) {
+      const meta = tool._meta as Record<string, unknown>;
+      if (tool.name === "open_sales_console") expect(meta["openai/ui"]).toEqual({ entrypoints: [{ type: "global" }] });
+      else expect(meta["openai/ui"]).toBeUndefined();
+    }
+  });
+});

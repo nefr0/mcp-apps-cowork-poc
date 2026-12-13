@@ -55,7 +55,8 @@ const MODEL_TOOLS: ReadonlySet<ToolName> = new Set(
 
 function toolMeta(name: ToolName) {
   const ui = { visibility: [...TOOL_VISIBILITY[name]] };
-  return name === "open_sales_console" ? { ui: { ...ui, resourceUri: SHELL_RESOURCE_URI } } : { ui };
+  if (name !== "open_sales_console") return { ui };
+  return { ui: { ...ui, resourceUri: SHELL_RESOURCE_URI }, "openai/ui": { entrypoints: [{ type: "global" }] } };
 }
 
 export interface RegisterToolsOptions {
