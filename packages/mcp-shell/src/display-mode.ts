@@ -1,6 +1,7 @@
 export type DisplayMode = "inline" | "fullscreen" | "pip";
 
-export const APP_DISPLAY_MODES: DisplayMode[] = ["inline", "fullscreen", "pip"];
+/** Claude offers inline and fullscreen only. */
+export const APP_DISPLAY_MODES: DisplayMode[] = ["inline", "fullscreen"];
 
 /** The slice of the ext-apps `App` the display-mode controller uses. */
 export interface DisplayApp {
@@ -12,7 +13,7 @@ function asMode(value: string | undefined): DisplayMode | undefined {
   return APP_DISPLAY_MODES.find((mode) => mode === value);
 }
 
-/** Tracks the host display mode, asks for fullscreen and drives the strip toggle. */
+/** Tracks the host display mode and drives the strip toggle. Hosts accept fullscreen only right after a user gesture. */
 export class DisplayModeController {
   private current: DisplayMode | undefined;
 

@@ -43,6 +43,8 @@ function buildUiMeta(options: ShellResourceOptions) {
   return {
     csp: { frameDomains: origins, connectDomains: origins, resourceDomains: origins },
     prefersBorder: false,
+    // Claude-only extension: opens the view in the side panel without a click.
+    preferredDisplayMode: "fullscreen",
     ...(options.uiDomain === "" ? {} : { domain: options.uiDomain }),
   };
 }

@@ -70,9 +70,8 @@ async function run(): Promise<void> {
   });
 
   await app.connect();
-  // Before waiting for the site so the host resizes while the page loads.
+  // Fullscreen needs a user gesture in the host, so only the toggle button requests it.
   renderDisplayControl(displayBox, display.mode, () => void display.toggle());
-  await display.request("fullscreen");
   const mode = await relay.start();
   if (mode === "inline") {
     sendToWeb = channel.deliver;

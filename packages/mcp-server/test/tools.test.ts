@@ -194,3 +194,4 @@ describe("registerShellResource", () => {
     expect(text).toContain("poc-web-origin");
   });
 });
+      preferredDisplayMode: "fullscreen",
