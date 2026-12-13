@@ -1,3 +1,5 @@
+import { isGroupList } from "@poc/shared";
+
 const LARGE_CAP_BYTES = 4000;
 const DEFAULT_CAP_BYTES = 1500;
 const LARGE_TOOLS: ReadonlySet<string> = new Set(["get_ui_state", "query_sales_data", "get_asset_fetch_log"]);
@@ -23,11 +25,12 @@ function collectArrays(value: unknown, found: unknown[][] = []): unknown[][] {
   return found;
 }
 
-function largestArray(root: Json): unknown[] | undefined {
+/** Stats group lists are the last thing to lose items: a missing region or month misleads the model. */
+function largestArray(root: Json, keepGroups: boolean): unknown[] | undefined {
   let largest: unknown[] | undefined;
   let largestSize = 0;
   for (const array of collectArrays(root)) {
-    if (array.length === 0) continue;
+    if (array.length === 0 || (keepGroups && isGroupList(array))) continue;
     const size = byteLength(array);
     if (size > largestSize) {
       largest = array;
@@ -46,14 +49,16 @@ function clipStrings(root: Json): Json {
   return clipped;
 }
 
-/** Compact JSON within capBytes: pops items off the largest array first, then keeps scalar fields only. */
+/** Compact JSON within capBytes: pops items off the largest array first (stats group lists last), then keeps scalar fields only. */
 export function boundedJson(result: Json, capBytes: number): string {
   if (byteLength(result) <= capBytes) return JSON.stringify(result);
   const work = structuredClone(result);
   work.truncated = true;
-  for (let array = largestArray(work); array; array = largestArray(work)) {
-    array.pop();
-    if (byteLength(work) <= capBytes) return JSON.stringify(work);
+  for (const keepGroups of [true, false]) {
+    for (let array = largestArray(work, keepGroups); array; array = largestArray(work, keepGroups)) {
+      array.pop();
+      if (byteLength(work) <= capBytes) return JSON.stringify(work);
+    }
   }
   const scalars = { ...clipStrings(work), truncated: true };
   return JSON.stringify(scalars);
