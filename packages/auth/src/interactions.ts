@@ -40,10 +40,13 @@ async function grantFor(provider: Provider, details: Awaited<ReturnType<Provider
 export function createInteractionRouter(provider: Provider, env: Env): express.Router {
   const router = express.Router();
   router.use(express.urlencoded({ extended: false }));
+  const formAction = env.production
+    ? "form-action 'self' https:"
+    : "form-action 'self' https: http://localhost:* http://127.0.0.1:*";
   router.use((_req, res, next) => {
     res.set({
       "Cache-Control": "no-store",
-      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; ${frameHeader(env)}`,
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; ${formAction}; ${frameHeader(env)}`,
       "X-Content-Type-Options": "nosniff",
     });
     next();

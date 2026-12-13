@@ -149,6 +149,12 @@ describe("auth server", () => {
     expect((await fetch(`${issuer}/healthz`)).status).toBe(200);
   });
 
+  it("allows https and localhost form redirects on interaction pages outside production", async () => {
+    const { login } = await authorize(new Browser(), "web-spa", WEB_CALLBACK, {});
+    const csp = login.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("form-action 'self' https: http://localhost:* http://127.0.0.1:*");
+  });
+
   it("advertises CIMD, S256, public clients and DCR", async () => {
     const meta = (await (await fetch(`${issuer}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
     expect(meta.issuer).toBe(issuer);
