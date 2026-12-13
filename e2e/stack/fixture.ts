@@ -89,6 +89,9 @@ export const test = base.extend<Fixtures>({
       await page.goto(testHost.url);
       await use(bindHost(page));
     } finally {
+      // Unload the apps first: their shell long-polls the host, and a closed host would
+      // surface "Failed to fetch" in the status strip (visible in recordings).
+      await page.goto("about:blank");
       await testHost.close();
     }
   },

@@ -7,7 +7,7 @@ function fakeApp(context: ReturnType<DisplayApp["getHostContext"]>, request: Dis
 
 describe("DisplayModeController", () => {
   it("requests fullscreen and records the granted mode", async () => {
-    const app = fakeApp({ displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] }, async (p) => ({ mode: p.mode }));
+    const app = fakeApp({ displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] }, async (params) => ({ mode: params.mode }));
     const seen: Array<string | undefined> = [];
     const controller = new DisplayModeController(app, (mode) => seen.push(mode));
     expect(controller.mode).toBe("inline");
@@ -25,7 +25,7 @@ describe("DisplayModeController", () => {
   });
 
   it("skips the request when the host lacks fullscreen", async () => {
-    const app = fakeApp({ displayMode: "inline", availableDisplayModes: ["inline"] }, async (p) => ({ mode: p.mode }));
+    const app = fakeApp({ displayMode: "inline", availableDisplayModes: ["inline"] }, async (params) => ({ mode: params.mode }));
     const controller = new DisplayModeController(app);
     await expect(controller.request("fullscreen")).resolves.toBe("inline");
     expect(app.requestDisplayMode).not.toHaveBeenCalled();
@@ -40,7 +40,7 @@ describe("DisplayModeController", () => {
   });
 
   it("follows host context changes and toggles back to inline", async () => {
-    const app = fakeApp({ displayMode: "inline" }, async (p) => ({ mode: p.mode }));
+    const app = fakeApp({ displayMode: "inline" }, async (params) => ({ mode: params.mode }));
     const controller = new DisplayModeController(app);
     controller.hostContextChanged({ displayMode: "fullscreen" });
     expect(controller.mode).toBe("fullscreen");
