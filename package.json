@@ -1,0 +1,26 @@
+{
+  "name": "mcp-apps-cowork-poc",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*",
+    "e2e"
+  ],
+  "scripts": {
+    "build": "npm run build -ws --if-present",
+    "dev": "npm run build -w @poc/web -w @poc/mcp-shell --if-present && (npm run start -w @poc/auth & npm run start -w @poc/api & npm run start -w @poc/mcp-server & wait)",
+    "test": "npm test -ws --if-present",
+    "lint": "npm run typecheck -ws --if-present",
+    "typecheck": "npm run typecheck -ws --if-present",
+    "e2e": "npm run e2e -w @poc/e2e"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

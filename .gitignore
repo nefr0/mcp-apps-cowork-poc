@@ -1,0 +1,9 @@
+node_modules
+dist
+.env.local
+plugin/.mcp.json
+logs
+*.zip
+.vitest/
+test-results/
+playwright-report/
