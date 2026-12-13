@@ -22,6 +22,31 @@ export function byteLength(text: string): number {
   return encoder.encode(text).length;
 }
 
+/** Most groups a stats breakdown keeps whole (12 months, or the 4 regions). */
+export const MAX_GROUPS = 12;
+
+interface Group {
+  key: string;
+  value: number;
+  count?: number;
+}
+
+/** A stats breakdown: 1..12 `{ key, value }` entries. Dropping one silently misleads the model. */
+export function isGroupList(value: unknown): value is Group[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_GROUPS) return false;
+  return value.every(
+    (item) => typeof item === "object" && item !== null && typeof item.key === "string" && typeof item.value === "number",
+  );
+}
+
+function shrinkGroups(groups: Group[], limits: Limits): unknown[] {
+  return groups.map((group) => {
+    const entry: Group = { key: shrinkText(group.key, limits.text), value: group.value };
+    if (typeof group.count === "number") entry.count = group.count;
+    return entry;
+  });
+}
+
 function shrinkText(text: string, limit: number): string {
   return text.length > limit ? text.slice(0, limit) + ELLIPSIS : text;
 }
@@ -42,6 +67,7 @@ function shrinkObject(record: Record<string, unknown>, limits: Limits, depth: nu
 function shrink(value: unknown, limits: Limits, depth: number): unknown {
   if (typeof value === "string") return shrinkText(value, limits.text);
   if (value === null || typeof value !== "object") return value;
+  if (isGroupList(value)) return shrinkGroups(value, limits);
   if (depth >= limits.depth) return Array.isArray(value) ? `[${value.length} items]` : "{}";
   if (Array.isArray(value)) return shrinkArray(value, limits, depth);
   return shrinkObject(value as Record<string, unknown>, limits, depth);
@@ -56,7 +82,7 @@ function truncateBytes(text: string, maxBytes: number): string {
 
 /**
  * Compact one-line description of `data` for model context: `<kind> <json>`.
- * Arrays collapse to count plus head, long strings are cut. Never exceeds `maxBytes` (UTF-8).
+ * Arrays collapse to count plus head, long strings are cut; stats group lists (up to 12) stay whole. Never exceeds `maxBytes` (UTF-8).
  */
 export function summarize(kind: StateEventKind, data: unknown, maxBytes = 1500): string {
   let text = "";

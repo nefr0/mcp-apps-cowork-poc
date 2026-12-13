@@ -4,7 +4,7 @@ import { useTransport } from "../context/transport";
 import { useView } from "../context/view";
 import { summarizeAction } from "../data/actions";
 import { useApplyAction, useStats } from "../data/api";
-import { calculate } from "../data/calc";
+import { calculate, type CalcResult } from "../data/calc";
 import { formatMoney, formatPercent } from "../data/format";
 import { Icon } from "./Icons";
 
@@ -12,6 +12,13 @@ import { Icon } from "./Icons";
 function scenarioInput(filters: Filters, growthPct: number | null): { filters: Filters; growthPct?: number } {
   if (growthPct === null) return { filters };
   return { filters, growthPct: Math.round(Math.min(Math.max(growthPct, -100), 1000) * 10) / 10 };
+}
+
+/** Names the months behind the growth figure, and the partial month left out. */
+function growthLabel(result: CalcResult): string {
+  if (!result.latestMonth || !result.previousMonth) return "needs two complete months of data";
+  const partial = result.partialMonth ? `; ${result.partialMonth} excluded, still in progress` : "";
+  return `${result.latestMonth} vs ${result.previousMonth}${partial}`;
 }
 
 export function CalcPanel() {
@@ -39,7 +46,7 @@ export function CalcPanel() {
         <div>
           <dt>Month on month</dt>
           <dd className={growthClass}>{formatPercent(result.growthPct)}</dd>
-          <p>{result.latestMonth ? `latest month ${result.latestMonth}` : "needs two months of data"}</p>
+          <p>{growthLabel(result)}</p>
         </div>
         <div>
           <dt>Average order</dt>

@@ -124,6 +124,10 @@ When the host lists the `view_*` tools, prefer them. Otherwise use the server to
 ## State store and context hygiene
 
 - In-memory store in the MCP server, keyed by user `sub` plus `viewId`. Ring buffer of 200 events. A server restart clears it.
+- Reads cover the active view only: the coordinator's latest ready `viewId`, else the latest synced one. A view that has not synced yet reads as empty, never as the previous view (a stale `region: na` from an earlier view used to leak into a fresh view with filters "All"). Snapshot and events are kept per view (newest 5 views per user).
+- `get_ui_state` labels filters: `filters` and `snapshot.applied_filters` are what the view applied (latest filters reported in an event, else the snapshot); `snapshot.draft_filters` appears only when the view reports a draft, otherwise `snapshot.draft_note` says it is not reported.
+- Stats group lists (up to 12 entries: 4 regions, 12 months) are kept whole by `summarize()` and by the model-text cap; rows are cut first.
+- Month-on-month growth in the Calculations panel compares the last complete month with the one before it. The month in progress is excluded and named in the label.
 - Website fetch, calc and action results go through `summarize()`. The website emits `state:event`. The shell batches events into `sync_ui_state`.
 - The shell also calls `updateModelContext` with a full snapshot of at most 1.5 KB, debounced 800 ms. Each call overwrites the previous one. A 5000-row result still produces a summary under 1.5 KB.
 - The model reads detail on demand: `get_ui_state` reads the store. `query_sales_data` mints an API token for the user and calls `/api/orders` or `/api/stats` with the UI filters or explicit ones.
@@ -162,7 +166,7 @@ Names live in `.env.example`. Values never go in git. `deploy/gen-secrets.sh` wr
 | `DEMO_USER_PASSWORD` | auth | Password for `alice` and `bob` |
 | `FRAME_ANCESTORS` | api | `frame-ancestors` list. Default `https://claude.ai` plus the computed `ui.domain` host |
 | `UI_DOMAIN` | mcp-server | Overrides the computed `_meta.ui.domain`. Unset by default |
-| `OPEN_WAIT_MS` | mcp-server | How long `open_sales_console` waits. Default 20000 |
+| `OPEN_WAIT_MS` | mcp-server | How long `open_sales_console` waits. Default 1500 (see E1 evidence) |
 | `ALLOW_INFRAME_LOGIN` | web, auth, api | Enables the in-frame redirect login experiment (E5). Off by default |
 | `LOG_DIR` | api, run scripts | Asset log, pid files, process logs |
 | `PORT` | each service | 8811 api, 8812 mcp-server, 8813 auth |
@@ -178,7 +182,7 @@ Names live in `.env.example`. Values never go in git. `deploy/gen-secrets.sh` wr
 | Own IdP with `oidc-provider` (CIMD plus DCR fallback) | Library, light, MIT. Claude picks CIMD only when metadata has `client_id_metadata_document_supported` and `none` in token auth methods | Keycloak (heavy JVM), Hydra (needs separate login app), mock-oauth2-server (test only) |
 | Token handoff for iframe auth | Docs show a server tool returning a short-lived token with app-only visibility, passed by postMessage to the site | Cookies in the iframe (need `ui.domain`, partitioned cookies, browser-dependent), OAuth popups (`window.open` does not open) |
 | Link login as fallback | `ui/open-link` opens the default browser. Iframe polls the server for the result | In-frame redirect as primary (experiment E5 only) |
-| Blocking `open_sales_console` with `unconfirmed` | The host may render the view after the tool result. A bounded wait with a follow-up tool is honest about it | Fire-and-forget open. Unbounded wait |
+| Short `open_sales_console` wait with `unconfirmed` | Claude Cowork renders the view only after the tool result (E1 evidence: open returned 04:44:13 after a 20 s wait, first `report_ui_ready` 04:44:15), so waiting is pure delay. A 1.5 s wait catches hosts that render during the call; the result text tells the model to follow up with `get_ui_status` | Fire-and-forget open. Unbounded wait |
 | Long-poll for model commands | The spec has no server-to-view push for arbitrary commands | Model-visible app-registered tools (model visibility not stated in spec) |
 | In-memory state | POC scope. Restart means reconnect | Database |
 | Stateless streamable HTTP `/mcp` | No session affinity to manage | Stateful sessions |
@@ -189,12 +193,12 @@ Names live in `.env.example`. Values never go in git. `deploy/gen-secrets.sh` wr
 
 | # | Risk | Mitigation |
 | --- | --- | --- |
-| 1 | Host renders the view after the tool result | `unconfirmed` path and `get_ui_status` (E1) |
+| 1 | Host renders the view after the tool result (confirmed in Claude Cowork, E1) | `unconfirmed` path with a short `OPEN_WAIT_MS`, then `get_ui_status` with `wait_ms` 15000 |
 | 2 | `frameDomains` gated for custom connectors | `iframe_no_hello` after the 8 s watchdog, then inline mode |
 | 3 | CIMD is experimental | DCR fallback stays on |
 | 4 | In-memory state | Restart means reconnect the connector |
 | 5 | Host rejects app `tools/call` while the originating call is in flight | `unconfirmed` path. Store records readiness anyway |
 | 6 | v2 SDK API names read from source only | Smoke-compile before building on them |
-| 7 | Remote tool timeout unknown | `OPEN_WAIT_MS` 20000, tunable. Docs state 45 s only for view-registered app tools |
+| 7 | Remote tool timeout unknown | `OPEN_WAIT_MS` 1500, tunable. Claude Cowork returned `unconfirmed` after a 20 s wait and rendered only afterwards (E1). Docs state 45 s only for view-registered app tools |
 | 8 | Cowork may not render MCP Apps at all | Run the same tests in Desktop chat as control |
 | 9 | Tunnel hostnames change between runs | Needs stable hostnames: `ui.domain`, audiences and `.mcp.json` all derive from them |

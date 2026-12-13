@@ -37,12 +37,15 @@ export interface UiCoordinator {
   activeViewId(sub: string): string | undefined;
 }
 
-/** In-memory per sub+viewId state and event ring. */
+/**
+ * In-memory per sub+viewId state and event ring. Reads cover the active view only:
+ * `activeViewId` (the coordinator's latest ready view) or, when absent, the latest synced view.
+ */
 export interface UiStateStore {
   sync(sub: string, input: SyncUiStateInput): void;
-  query(sub: string, input: GetUiStateInput): GetUiStateResult;
-  currentFilters(sub: string): Filters;
-  saveSnapshot(sub: string, input: SaveSnapshotInput): SaveSnapshotResult;
+  query(sub: string, input: GetUiStateInput, activeViewId?: string): GetUiStateResult;
+  currentFilters(sub: string, activeViewId?: string): Filters;
+  saveSnapshot(sub: string, input: SaveSnapshotInput, activeViewId?: string): SaveSnapshotResult;
 }
 
 export interface UiToken {

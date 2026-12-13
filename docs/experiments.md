@@ -6,7 +6,7 @@ Result values: `pass`, `fail`, `partial`, `not run`, plus a short note. Evidence
 
 | ID | Question | Pass condition | Cowork result | Cowork evidence | Desktop chat result | Desktop chat evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| E1 | Does `open_sales_console` return `ready`, or only `unconfirmed`? Does the host render the view before the tool result? | `ready` within `OPEN_WAIT_MS`. If `unconfirmed`, `get_ui_status` later returns `ready` | | | | |
+| E1 | Does `open_sales_console` return `ready`, or only `unconfirmed`? Does the host render the view before the tool result? | `ready` within `OPEN_WAIT_MS`. If `unconfirmed`, `get_ui_status` later returns `ready` | `unconfirmed`, view renders after the result. Host does not render during the call, so `OPEN_WAIT_MS` default is now 1500 | MCP event log 2026-12-13 (UTC): `open_sales_console` returned `unconfirmed` at 04:44:13 after a 20030 ms wait; first `report_ui_ready` (`shell_ready`) at 04:44:15.180, `site_loaded` 04:44:15.338, `data_ready` 04:44:16.397; `get_ui_status` returned `ready` at 04:44:16. User screenshot shows the view only after the result | | |
 | E2 | Does the website iframe render (`frameDomains`), or does the shell report `iframe_no_hello`? | Hello arrives within 8 s | | | | |
 | E3 | Does token handoff login reach `authed` and `data_ready`? | `/api/me` and first `/api/orders` succeed with the handoff token | | | | |
 | E4 | Does link login work (`openLink` to the default browser, then poll)? | Iframe receives a token after browser sign-in | | | | |
