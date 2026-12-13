@@ -11,7 +11,7 @@ describe("event log", () => {
         tool: "report_ui_ready",
         sub: "user-1",
         startedAt: 1000,
-        input: { open_id: "o1", viewId: "v1", status: "failed", stage: "boot", reason: "csp", ancestorOrigins: ["https://x"], token: "secret" },
+        input: { open_id: "o1", viewId: "v1", status: "failed", stage: "boot", reason: "csp", ancestorOrigins: ["https://x"], host: { message: ["text"] }, token: "secret" },
         result: { status: "ok" },
       },
       1250,
@@ -24,7 +24,7 @@ describe("event log", () => {
       reason: "csp",
       viewId: "v1",
       open_id: "o1",
-      input: { status: "failed", stage: "boot", ancestorOrigins: ["https://x"] },
+      input: { status: "failed", stage: "boot", ancestorOrigins: ["https://x"], host: { message: ["text"] } },
     });
     expect(String(line.sub)).toMatch(/^[0-9a-f]{8}$/);
     expect(JSON.stringify(line)).not.toContain("secret");

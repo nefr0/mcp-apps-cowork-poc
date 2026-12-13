@@ -8,6 +8,7 @@ import { createLinkRouter } from "./link";
 import { createTokenVerifier, requireAuth, type KeyResolvers } from "./middleware/auth";
 import { createStaticRouter } from "./static";
 import { createTelemetryRouter } from "./telemetry";
+import { createUploadsRouter } from "./uploads";
 
 export interface AppOptions {
   env: Env;
@@ -42,6 +43,7 @@ export function createApp(options: AppOptions): express.Express {
   app.use("/api/telemetry", requireAuth(verifier, { optional: true }), createTelemetryRouter(env.logDir));
   app.use("/api", requireAuth(verifier));
   app.use("/api/debug", createDebugRouter(env.logDir));
+  app.use("/api/uploads", createUploadsRouter());
   app.use("/api", dataRouter);
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "not_found" });

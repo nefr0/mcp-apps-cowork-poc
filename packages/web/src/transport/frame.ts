@@ -174,6 +174,10 @@ class BridgeTransportImpl implements BridgeTransport {
     this.channel.send(makeEnvelope("ui:openLink", { url }));
   }
 
+  attach(payload: BridgePayload<"ui:attach">): void {
+    this.channel.send(makeEnvelope("ui:attach", payload));
+  }
+
   callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
     const id = `tool-${++this.toolCounter}-${Date.now().toString(36)}`;
     const settle = deferred<unknown>();
