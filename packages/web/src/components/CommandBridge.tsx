@@ -52,7 +52,7 @@ async function execute(cmd: UiCommand, context: CommandContext): Promise<Record<
 async function runCommand(cmd: UiCommand, context: CommandContext): Promise<CommandResult> {
   try {
     const state = await execute(cmd, context);
-    context.transport.emit({ kind: "action", summary: summarizeAction(`command_${cmd.kind}`, state) });
+    context.transport.emit({ kind: "action", summary: summarizeAction(`command_${cmd.kind}`, { ...state, draft: state.filters }) });
     return { ok: true, state };
   } catch (cause) {
     return { ok: false, state: { error: cause instanceof Error ? cause.message : "command failed" } };

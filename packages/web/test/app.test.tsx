@@ -75,11 +75,14 @@ describe("website app", () => {
 
     fireEvent.change(screen.getByLabelText("Region"), { target: { value: "emea" } });
     expect(fetchedWith("/api/orders", "region", "emea")).toBe(false);
+    expect(transport.eventsOfKind("action")).toContainEqual(expect.stringMatching(/filters_draft.*"draft":\{"region":"emea"\}/));
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
     await waitFor(() => expect(fetchedWith("/api/orders", "region", "emea")).toBe(true));
     expect(fetchedWith("/api/stats", "region", "emea")).toBe(true);
-    expect(transport.eventsOfKind("action").some((line) => line.includes("filters_applied"))).toBe(true);
+    expect(transport.eventsOfKind("action")).toContainEqual(
+      expect.stringMatching(/filters_applied.*"filters":\{"region":"emea"\}.*"draft":\{"region":"emea"\}/),
+    );
   });
 
   it("applies set_filters from the host, refetches and answers with the new state", async () => {

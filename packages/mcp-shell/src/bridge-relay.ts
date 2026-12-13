@@ -6,6 +6,7 @@ import {
   PollUiCommandsResult,
   TOOL_VISIBILITY,
   byteLength,
+  eventFilters,
   makeEnvelope,
   type BridgeEnvelope,
   type BridgeMessage,
@@ -127,7 +128,10 @@ function isHttpUrl(raw: string): boolean {
 export class BridgeRelay {
   private openId: string | undefined;
   private mode: UiMode = "iframe";
+  /** Applied filters: what queries and the page use. Mirrors web ViewProvider `applied`. */
   private filters: Filters = {};
+  /** Filters typed in the UI but not applied yet. Mirrors web `draft`; applying makes both equal. */
+  private draft: Filters = {};
   private stage = "starting";
   private state: ShellStatus["state"] = "pending";
   private lastError: string | undefined;
@@ -165,7 +169,7 @@ export class BridgeRelay {
     if (parsed.success) {
       this.openId = parsed.data.open_id;
       this.mode = parsed.data.mode ?? "iframe";
-      this.filters = parsed.data.filters ?? {};
+      this.setApplied(parsed.data.filters ?? {});
     } else {
       this.fail("shell_ready", "bad_tool_input");
     }
@@ -279,8 +283,14 @@ export class BridgeRelay {
   private adoptFilters(raw: unknown): void {
     const parsed = Filters.safeParse(raw);
     if (raw === undefined || !parsed.success) return;
-    this.filters = parsed.data;
+    this.setApplied(parsed.data);
     this.scheduleContext();
+  }
+
+  /** Web applyFilters sets applied and draft together. */
+  private setApplied(filters: Filters): void {
+    this.filters = filters;
+    this.draft = filters;
   }
 
   private waitForInput(): Promise<void> {
@@ -393,12 +403,22 @@ export class BridgeRelay {
     this.recent.push(event);
     if (this.recent.length > RECENT_EVENTS_MAX) this.recent.shift();
     this.snapshot[event.kind] = event.summary;
+    this.trackFilters(event);
     this.flushTimer ??= setTimeout(() => this.guard(this.flush()), this.options.batchMs ?? 500);
     this.scheduleContext();
   }
 
+  /** The web reports what the user applied (`filters`) or is editing (`draft`) in event bodies. */
+  private trackFilters(event: StateEvent): void {
+    if (event.kind !== "action") return;
+    const { applied, draft } = eventFilters(event.summary);
+    if (applied) this.filters = applied;
+    if (draft) this.draft = draft;
+  }
+
+  /** Labels match the mcp-server state store: applied_filters drive queries, draft_filters are unapplied edits. */
   private currentSnapshot(): Record<string, unknown> {
-    return { filters: this.filters, ...this.snapshot };
+    return { applied_filters: this.filters, draft_filters: this.draft, ...this.snapshot };
   }
 
   private async flush(): Promise<void> {
@@ -426,7 +446,8 @@ export class BridgeRelay {
   }
 
   private contextText(): string {
-    const lines = ["Sales console UI state.", `filters: ${JSON.stringify(this.filters)}`];
+    const lines = ["Sales console UI state.", `applied filters: ${JSON.stringify(this.filters)}`];
+    if (JSON.stringify(this.draft) !== JSON.stringify(this.filters)) lines.push(`draft filters (not applied): ${JSON.stringify(this.draft)}`);
     for (const kind of SNAPSHOT_KINDS) {
       const summary = this.snapshot[kind];
       if (summary !== undefined) lines.push(`last ${kind}: ${summary}`);
@@ -521,8 +542,9 @@ export class BridgeRelay {
     const parsed = PollUiCommandsResult.safeParse(readToolPayload(raw));
     if (!parsed.success) throw new Error("poll_ui_commands: bad result");
     for (const command of parsed.data.commands) {
-      // Both kinds merge their filters into the view (web CommandBridge does the same).
-      if (command.filters) this.filters = { ...this.filters, ...command.filters };
+      // Both kinds merge their filters into the view; apply alone promotes the draft (web CommandBridge does the same).
+      if (command.filters) this.setApplied({ ...this.filters, ...command.filters });
+      else if (command.kind === "apply") this.setApplied(this.draft);
     }
     return parsed.data.commands;
   }

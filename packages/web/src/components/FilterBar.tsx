@@ -1,7 +1,7 @@
 import { Category, OrderStatus, Region, type Filters } from "@poc/shared/browser";
 import type { ChangeEvent, FormEvent } from "react";
 import { useTransport } from "../context/transport";
-import { useView } from "../context/view";
+import { cleanFilters, useView } from "../context/view";
 import { summarizeAction } from "../data/actions";
 
 interface SelectProps {
@@ -42,18 +42,20 @@ export function FilterBar() {
   const transport = useTransport();
 
   function change(name: string, value: string) {
-    view.setDraft({ ...view.draft, [name]: value || undefined } as Filters);
+    const next = { ...view.draft, [name]: value || undefined } as Filters;
+    view.setDraft(next);
+    transport.emit({ kind: "action", summary: summarizeAction("filters_draft", { draft: cleanFilters(next) }) });
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
     const next = view.applyFilters();
-    transport.emit({ kind: "action", summary: summarizeAction("filters_applied", { filters: next }) });
+    transport.emit({ kind: "action", summary: summarizeAction("filters_applied", { filters: next, draft: next }) });
   }
 
   function reset() {
     const next = view.applyFilters({});
-    transport.emit({ kind: "action", summary: summarizeAction("filters_reset", { filters: next }) });
+    transport.emit({ kind: "action", summary: summarizeAction("filters_reset", { filters: next, draft: next }) });
   }
 
   return (

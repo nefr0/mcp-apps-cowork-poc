@@ -112,6 +112,13 @@ describe("createStateStore", () => {
     expect(snapshot).not.toHaveProperty("draft_filters");
   });
 
+  it("falls back to snapshot applied_filters sent by the shell", () => {
+    const store = createStateStore();
+    store.sync(SUB, sync("v1", [], { applied_filters: { region: "emea" }, draft_filters: { region: "apac" } }));
+    const { snapshot } = store.query(SUB, { source: "both", detail: "summary" });
+    expect(snapshot).toMatchObject({ applied_filters: { region: "emea" }, draft_filters: { region: "apac" } });
+  });
+
   it("returns no filters for a snapshot without valid filters", () => {
     const store = createStateStore();
     store.sync(SUB, sync("v1", [], { filters: { region: "mars" } }));

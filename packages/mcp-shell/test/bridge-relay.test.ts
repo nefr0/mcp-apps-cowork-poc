@@ -127,7 +127,7 @@ describe("state events", () => {
     expect(args.viewId).toBe(VIEW_ID);
     expect(args.events).toHaveLength(2);
     expect(args.events[0]).toMatchObject({ kind: "fetch", summary: "fetch orders 1", ts: 10 });
-    expect(args.snapshot).toEqual({ filters: { region: "emea" }, fetch: "fetch orders 1", calc: "calc revenue 5" });
+    expect(args.snapshot).toEqual({ applied_filters: { region: "emea" }, draft_filters: { region: "emea" }, fetch: "fetch orders 1", calc: "calc revenue 5" });
 
     expect(app.updateModelContext).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(599);
@@ -138,6 +138,42 @@ describe("state events", () => {
     expect(context.content![0]!.text).toContain("fetch orders 1");
     expect(new TextEncoder().encode(context.content![0]!.text).length).toBeLessThanOrEqual(1500);
     expect(context.structuredContent).toEqual(args.snapshot);
+    relay.stop();
+  });
+
+  it("tracks filters the user applied in the UI and the unapplied draft", async () => {
+    const { relay, callsTo } = await started();
+    relay.handle(fromWeb("hello", {}));
+    const sync = async (): Promise<Record<string, unknown>> => {
+      await vi.advanceTimersByTimeAsync(500);
+      return (callsTo("sync_ui_state").at(-1)!.arguments as { snapshot: Record<string, unknown> }).snapshot;
+    };
+
+    relay.handle(fromWeb("state:event", { kind: "action", summary: 'action {"action":"filters_draft","draft":{"region":"emea","status":"paid"}}' }));
+    expect(await sync()).toMatchObject({ applied_filters: { region: "emea" }, draft_filters: { region: "emea", status: "paid" } });
+
+    relay.handle(
+      fromWeb("state:event", {
+        kind: "action",
+        summary: 'action {"action":"filters_applied","filters":{"region":"apac","status":"paid"},"draft":{"region":"apac","status":"paid"}}',
+      }),
+    );
+    expect(await sync()).toMatchObject({ applied_filters: { region: "apac", status: "paid" }, draft_filters: { region: "apac", status: "paid" } });
+
+    relay.handle(fromWeb("state:event", { kind: "action", summary: 'action {"action":"filters_draft","draft":{"region":"na"}}' }));
+    relay.handle(fromWeb("state:event", { kind: "action", summary: 'action {"action":"ask_claude","filters":{"region":"apac","status":"paid"}}' }));
+    expect(await sync()).toMatchObject({ applied_filters: { region: "apac", status: "paid" }, draft_filters: { region: "na" } });
+    relay.stop();
+  });
+
+  it("ignores filters in non-action events and malformed bodies", async () => {
+    const { relay, callsTo } = await started();
+    relay.handle(fromWeb("hello", {}));
+    relay.handle(fromWeb("state:event", { kind: "fetch", summary: 'fetch {"filters":{"region":"na"}}' }));
+    relay.handle(fromWeb("state:event", { kind: "action", summary: 'action {"filters":{"region":"mars"}' }));
+    await vi.advanceTimersByTimeAsync(500);
+    const snapshot = (callsTo("sync_ui_state").at(-1)!.arguments as { snapshot: Record<string, unknown> }).snapshot;
+    expect(snapshot).toMatchObject({ applied_filters: { region: "emea" }, draft_filters: { region: "emea" } });
     relay.stop();
   });
 
@@ -307,7 +343,7 @@ describe("view calls", () => {
     await pending;
     await vi.advanceTimersByTimeAsync(800);
     expect(app.updateModelContext).toHaveBeenCalledTimes(1);
-    expect(app.updateModelContext.mock.calls[0]?.[0]?.structuredContent).toMatchObject({ filters: { region: "emea" } });
+    expect(app.updateModelContext.mock.calls[0]?.[0]?.structuredContent).toMatchObject({ applied_filters: { region: "emea" }, draft_filters: { region: "emea" } });
     relay.stop();
   });
 

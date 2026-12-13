@@ -1,5 +1,6 @@
 import {
   Filters,
+  eventFilters,
   summarize,
   type GetUiStateInput,
   type GetUiStateResult,
@@ -72,31 +73,19 @@ function parseFilters(value: unknown): Filters | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-/** Event summaries are `<kind> <json>`; filters inside them are what the view applied. */
-function eventFilters(event: StateEvent): Filters | undefined {
-  const start = event.summary.indexOf("{");
-  if (start < 0) return undefined;
-  try {
-    const body: unknown = JSON.parse(event.summary.slice(start));
-    return typeof body === "object" && body !== null ? parseFilters((body as { filters?: unknown }).filters) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Applied filters: what the view last reported in an event, else the snapshot's filters. Never the draft. */
 function appliedFilters(view: ViewData | undefined): Filters {
   if (!view) return {};
   for (let index = view.events.length - 1; index >= 0; index -= 1) {
-    const found = eventFilters(view.events[index] as StateEvent);
+    const found = eventFilters((view.events[index] as StateEvent).summary).applied;
     if (found) return found;
   }
-  return parseFilters(view.snapshot?.filters) ?? {};
+  return parseFilters(view.snapshot?.applied_filters) ?? parseFilters(view.snapshot?.filters) ?? {};
 }
 
 function labelledSnapshot(viewId: string | undefined, view: ViewData | undefined): UiStateRecord | undefined {
   if (!view?.snapshot) return undefined;
-  const { filters: _snapshotFilters, draft_filters: draft, ...rest } = view.snapshot;
+  const { filters: _snapshotFilters, applied_filters: _appliedFilters, draft_filters: draft, ...rest } = view.snapshot;
   const label: UiStateRecord = { ...rest, view_id: viewId, applied_filters: appliedFilters(view) };
   const draftFilters = parseFilters(draft);
   if (draftFilters) label.draft_filters = draftFilters;
