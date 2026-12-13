@@ -21,7 +21,12 @@ function fakeApi(calls: ApiCall[]): ApiClient {
   return {
     async get<T>(path: string, sub: string, query?: ApiQuery) {
       calls.push({ path, sub, query });
-      const data = path === "/api/orders" ? { rows: [], page: 1, page_size: 50, total: 0 } : { entries: [] };
+      const data =
+        path === "/api/orders"
+          ? { rows: [], page: 1, page_size: 50, total: 0 }
+          : path === "/api/stats"
+            ? { metric: "revenue", total: 98765, count: 42, groups: [{ key: "emea", value: 4321, count: 7 }] }
+            : { assets: { "/a.js": { network: 3, cached: 1 } } };
       return { ok: true as const, data: data as T };
     },
   };
@@ -64,6 +69,10 @@ async function connect(deps: ToolDeps, calls: ApiCall[] = [], shellHtmlPath?: st
   return client;
 }
 
+function textOf(result: { content?: unknown }): string {
+  return (result.content as { type: string; text: string }[]).map((part) => part.text).join("\n");
+}
+
 describe("registerTools", () => {
   it("lists all 12 tools with visibility and the open resource uri", async () => {
     const client = await connect(fakeDeps());
@@ -87,6 +96,34 @@ describe("registerTools", () => {
     const result = await client.callTool({ name: "open_sales_console", arguments: { open_id: "o1" } });
     expect(result.structuredContent).toMatchObject({ status: "ready", viewId: "v1" });
     expect(JSON.stringify(result.content)).toContain("ready");
+  });
+
+  it("puts numbers in model-facing text for get_ui_state, asset log and app-only stays tiny", async () => {
+    const deps = fakeDeps();
+    (deps.store.query as ReturnType<typeof vi.fn>).mockReturnValue({
+      status: "ok",
+      filters: { region: "emea" },
+      snapshot: { rowCount: 1234 },
+    });
+    const client = await connect(deps);
+    const state = await client.callTool({ name: "get_ui_state", arguments: { source: "both", detail: "summary" } });
+    expect(textOf(state)).toContain('"rowCount":1234');
+    const log = await client.callTool({ name: "get_asset_fetch_log", arguments: {} });
+    expect(textOf(log)).toContain('"network":3');
+    const minted = await client.callTool({ name: "mint_ui_token", arguments: { viewId: "v1" } });
+    expect(textOf(minted)).toBe("Token minted.");
+  });
+
+  it("caps model text and flags truncation without cutting JSON", async () => {
+    const deps = fakeDeps();
+    const events = Array.from({ length: 200 }, (_, index) => ({ kind: "fetch", ts: index, summary: `event-${index}` }));
+    (deps.store.query as ReturnType<typeof vi.fn>).mockReturnValue({ status: "ok", backend: events });
+    const client = await connect(deps);
+    const text = textOf(await client.callTool({ name: "get_ui_state", arguments: { source: "both", detail: "raw" } }));
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(4000);
+    const parsed = JSON.parse(text.split("\n")[1] ?? "") as { truncated?: boolean; backend: unknown[] };
+    expect(parsed.truncated).toBe(true);
+    expect(parsed.backend.length).toBeLessThan(200);
   });
 
   it("rejects invalid input", async () => {
@@ -117,7 +154,12 @@ describe("registerTools", () => {
   it("ignores store filters and uses /api/stats when calculated without use_ui_filters", async () => {
     const calls: ApiCall[] = [];
     const client = await connect(fakeDeps(), calls);
-    await client.callTool({ name: "query_sales_data", arguments: { view: "calculated", filters: { status: "paid" } } });
+    const result = await client.callTool({
+      name: "query_sales_data",
+      arguments: { view: "calculated", filters: { status: "paid" } },
+    });
+    expect(textOf(result)).toContain('"total":98765');
+    expect(textOf(result)).toContain('"key":"emea","value":4321');
     expect(calls[0]?.path).toBe("/api/stats");
     expect(calls[0]?.query).toMatchObject({ status: "paid", metric: "revenue" });
     expect(calls[0]?.query).not.toHaveProperty("region");
@@ -183,6 +225,7 @@ describe("registerShellResource", () => {
       csp: { frameDomains: [WEB_ORIGIN], connectDomains: [WEB_ORIGIN], resourceDomains: [WEB_ORIGIN] },
       domain: "abc.claudemcpcontent.com",
       prefersBorder: false,
+      preferredDisplayMode: "fullscreen",
     });
   });
 
@@ -194,4 +237,3 @@ describe("registerShellResource", () => {
     expect(text).toContain("poc-web-origin");
   });
 });
-      preferredDisplayMode: "fullscreen",

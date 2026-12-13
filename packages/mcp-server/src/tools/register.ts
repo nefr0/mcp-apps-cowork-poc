@@ -10,7 +10,9 @@ import {
 } from "@poc/shared";
 import { subFromContext } from "../http/context.js";
 import { createApiClient, type ApiClient } from "./api-client.js";
+import { appendEvent } from "./event-log.js";
 import { createHandlers } from "./handlers.js";
+import { modelText } from "./model-text.js";
 import { SHELL_RESOURCE_URI } from "./shell-resource.js";
 
 const DESCRIPTIONS: Record<ToolName, string> = {
@@ -36,7 +38,7 @@ const SUMMARIZERS: Record<ToolName, (result: Record<string, unknown>) => string>
   open_sales_console: (result) => `Sales console ${String(result.status)} at stage ${String(result.stage)}.`,
   get_ui_status: (result) => `Sales console ${String(result.status)} at stage ${String(result.stage)}.`,
   get_ui_state: (result) => `UI state status: ${String(result.status)}.`,
-  query_sales_data: (result) => `Sales data query: ${String(result.status)}.${cause(result)}`,
+  query_sales_data: (result) => `Sales data query (${String(result.status)}).${cause(result)}`,
   set_ui_filters: (result) => `Filters ${String(result.status)}.${cause(result)}`,
   save_snapshot: (result) => `Snapshot ${String(result.id)}: ${String(result.summary)}`,
   get_asset_fetch_log: (result) => `Asset log: ${String(result.status)}.${cause(result)}`,
@@ -46,6 +48,10 @@ const SUMMARIZERS: Record<ToolName, (result: Record<string, unknown>) => string>
   poll_ui_commands: (result) => `Commands: ${Array.isArray(result.commands) ? result.commands.length : 0}.`,
   ack_ui_command: () => "Command acknowledged.",
 };
+
+const MODEL_TOOLS: ReadonlySet<ToolName> = new Set(
+  TOOL_NAMES.filter((name) => (TOOL_VISIBILITY[name] as readonly string[]).includes("model")),
+);
 
 function toolMeta(name: ToolName) {
   const ui = { visibility: [...TOOL_VISIBILITY[name]] };
@@ -78,11 +84,22 @@ export function registerTools(server: McpServer, deps: ToolDeps, options: Regist
         _meta: toolMeta(name),
       },
       async (args: unknown, ctx: ServerContext) => {
-        const result = await handler(subFromContext(ctx), args);
-        return {
-          content: [{ type: "text" as const, text: SUMMARIZERS[name](result) }],
-          structuredContent: result,
-        };
+        const startedAt = Date.now();
+        let sub: string | undefined;
+        let result: Record<string, unknown> | undefined;
+        let failure: unknown;
+        try {
+          sub = subFromContext(ctx);
+          result = await handler(sub, args);
+          const summary = SUMMARIZERS[name](result);
+          const text = MODEL_TOOLS.has(name) ? modelText(name, summary, result) : summary;
+          return { content: [{ type: "text" as const, text }], structuredContent: result };
+        } catch (error) {
+          failure = error;
+          throw error;
+        } finally {
+          await appendEvent({ tool: name, sub, startedAt, input: args, result, error: failure });
+        }
       },
     );
   }
