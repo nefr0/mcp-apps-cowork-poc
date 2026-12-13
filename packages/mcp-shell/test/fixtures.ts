@@ -51,3 +51,28 @@ export function createRelay(handlers: Record<string, ToolHandler> = {}, options:
 export function fromWeb<T extends BridgeType>(type: T, payload: BridgePayload<T>, id?: string): BridgeMessage {
   return makeEnvelope(type, payload, id) as BridgeMessage;
 }
+
+export type RegisteredView = { config: { description?: string; inputSchema?: unknown }; callback: (args: unknown) => Promise<unknown> };
+
+/** Captures `registerTool` calls so tests can list and invoke the view tools. */
+export function createToolRegistry() {
+  const tools = new Map<string, RegisteredView>();
+  const app = {
+    registerTool: (name: string, config: RegisteredView["config"], callback: RegisteredView["callback"]) => {
+      tools.set(name, { config, callback });
+      return {};
+    },
+  };
+  return { app: app as unknown as Pick<import("@modelcontextprotocol/ext-apps").App, "registerTool">, tools };
+}
+
+/** A relay whose website said hello and ready, so view calls go through. */
+export async function readyRelay(handlers: Record<string, ToolHandler> = {}, options: Partial<RelayOptions> = {}) {
+  const harness = createRelay(handlers, options);
+  harness.relay.setToolInput({});
+  await harness.relay.start();
+  harness.relay.handle(fromWeb("hello", {}));
+  harness.relay.handle(fromWeb("ready", { stage: "data_ready" }));
+  await vi.advanceTimersByTimeAsync(0);
+  return harness;
+}
