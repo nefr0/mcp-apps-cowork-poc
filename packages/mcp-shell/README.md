@@ -7,6 +7,7 @@ The `ui://sales-console/shell.html` view. The Claude host renders it in a sandbo
 - `index.html`: page skeleton, status strip, and the `poc-web-origin` meta tag. The MCP server rewrites that tag to the real website origin when it serves the resource. The default is `http://localhost:8811`.
 - `src/main.ts`: thin wiring. Creates the `App`, sets all handlers (`ontoolinput`, `ontoolresult`, `onteardown`) before `connect()`, creates the iframe, checks origin and source of incoming `postMessage` events.
 - `src/bridge-relay.ts`: all relay logic as a class that takes `{app, postToWeb, now}`. Open sequence, hello watchdog, token minting, state batching, model-context debounce, command poll loop, prompt/tool/link relays.
+- `src/view-tools.ts`: registers the model-facing `view_navigate`, `view_set_filters`, `view_get_state`, `view_click_action` with `app.registerTool` before `connect()` (the App declares `tools: {listChanged: true}`). Each call goes through `BridgeRelay.viewCall`.
 - `src/inline.ts`: inline mode. Fetches `/.vite/manifest.json` from the website, loads the `src/embed.tsx` entry and its css, calls `mount(el)`. Provides `window.__POC_INLINE_BRIDGE__` (`post`, `subscribe`) wired to the same relay. No origin checks: it is an in-process channel.
 - `src/status-strip.ts`: the small top bar showing stage, mode and the last error.
 - `test/`: vitest with a fake App and a fake channel.
@@ -19,6 +20,7 @@ The `ui://sales-console/shell.html` view. The Claude host renders it in a sandbo
 - `ready` becomes `report_ui_ready` with status `ready` and starts the command loop (`poll_ui_commands`, 20 s wait, 2 s backoff on error).
 - `state:event` is batched for 500 ms into `sync_ui_state`; `updateModelContext` is debounced 800 ms and its text stays within 1500 bytes.
 - `ui:tool` only relays tools that are visible to the app and not app-only (`open_sales_console`, `query_sales_data`, `save_snapshot`). Others get `tool_not_allowed`.
+- View tools: the host calls `tools/call` on the App. The relay waits up to 10 s for the website to be ready (else `view_not_ready`), posts `view:call` with an envelope id, and resolves on the `view:result` with that id. No result in 30 s gives an `isError` result `{"error":"timeout","note":"action may have happened"}`. Results are JSON text plus `structuredContent`. `view_get_state` adds `display_mode` and `recent_events` (the last 20 state events). A successful `view_set_filters` updates the shell filters and schedules the model context.
 - `ui:openLink` only accepts http(s) URLs.
 
 ## Run

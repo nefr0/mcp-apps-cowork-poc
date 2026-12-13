@@ -61,6 +61,9 @@ export interface RelayOptions {
 }
 
 const CONTEXT_MAX_BYTES = 1500;
+const RECENT_EVENTS_MAX = 20;
+const VIEW_READY_WAIT_MS = 10_000;
+const VIEW_CALL_TIMEOUT_MS = 30_000;
 const ELLIPSIS = "…";
 const SNAPSHOT_KINDS = ["fetch", "calc", "action"] as const;
 const RELAYABLE_TOOLS: ReadonlySet<string> = new Set(
@@ -68,6 +71,19 @@ const RELAYABLE_TOOLS: ReadonlySet<string> = new Set(
     .filter(([name, visibility]) => visibility.includes("app") && !(APP_ONLY_TOOLS as readonly string[]).includes(name))
     .map(([name]) => name),
 );
+
+/** Outcome of one model-facing view tool call. `error` is "view_not_ready", "timeout", "stopped" or the website's message. */
+export interface ViewCallOutcome {
+  ok: boolean;
+  result?: Record<string, unknown> | undefined;
+  error?: string | undefined;
+}
+
+interface PendingViewCall {
+  tool: string;
+  timer: Ready;
+  resolve(outcome: ViewCallOutcome): void;
+}
 
 type WebPayload<T extends BridgeType> = BridgePayload<T>;
 type Ready = ReturnType<typeof setTimeout>;
@@ -128,6 +144,9 @@ export class BridgeRelay {
 
   private readonly snapshot: Record<string, string> = {};
   private pending: StateEvent[] = [];
+  private readonly recent: StateEvent[] = [];
+  private readonly viewCalls = new Map<string, PendingViewCall>();
+  private readonly readyWaiters = new Set<(ready: boolean) => void>();
   private flushTimer: Ready | undefined;
   private contextTimer: Ready | undefined;
 
@@ -189,6 +208,8 @@ export class BridgeRelay {
         return this.guard(this.onOpenLink(message.payload));
       case "cmd:ack":
         return this.guard(this.onAck(message.payload));
+      case "view:result":
+        return this.onViewResult(message.payload, message.id);
       default:
         return;
     }
@@ -205,6 +226,61 @@ export class BridgeRelay {
     for (const timer of [this.watchdog, this.flushTimer, this.contextTimer]) clearTimeout(timer);
     this.watchdog = this.flushTimer = this.contextTimer = undefined;
     for (const wake of [...this.sleepers]) wake();
+    for (const wake of [...this.readyWaiters]) wake(false);
+    for (const [id, call] of [...this.viewCalls]) this.settleViewCall(id, call, { ok: false, error: "stopped" });
+  }
+
+  /** The last 20 website state events, oldest first. */
+  recentEvents(): StateEvent[] {
+    return [...this.recent];
+  }
+
+  /** Runs one view tool in the live website. Waits up to 10 s for the site to be ready. Never rejects. */
+  async viewCall(tool: string, args: Record<string, unknown>, timeoutMs = VIEW_CALL_TIMEOUT_MS): Promise<ViewCallOutcome> {
+    if (!(await this.waitReady(VIEW_READY_WAIT_MS))) return { ok: false, error: "view_not_ready" };
+    const id = crypto.randomUUID();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        const call = this.viewCalls.get(id);
+        if (call) this.settleViewCall(id, call, { ok: false, error: "timeout" });
+      }, timeoutMs);
+      this.viewCalls.set(id, { tool, timer, resolve });
+      this.post("view:call", { tool, args }, id);
+    });
+  }
+
+  private waitReady(timeoutMs: number): Promise<boolean> {
+    if (this.state === "ready") return Promise.resolve(true);
+    if (this.stopped) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const done = (ready: boolean) => {
+        clearTimeout(timer);
+        this.readyWaiters.delete(done);
+        resolve(ready);
+      };
+      const timer = setTimeout(() => done(false), timeoutMs);
+      this.readyWaiters.add(done);
+    });
+  }
+
+  private settleViewCall(id: string, call: PendingViewCall, outcome: ViewCallOutcome): void {
+    clearTimeout(call.timer);
+    this.viewCalls.delete(id);
+    call.resolve(outcome);
+  }
+
+  private onViewResult(payload: WebPayload<"view:result">, id: string | undefined): void {
+    const call = id === undefined ? undefined : this.viewCalls.get(id);
+    if (id === undefined || !call) return;
+    this.settleViewCall(id, call, { ok: payload.ok, result: payload.result, error: payload.error });
+    if (payload.ok && call.tool === "view_set_filters") this.adoptFilters(payload.result?.filters);
+  }
+
+  private adoptFilters(raw: unknown): void {
+    const parsed = Filters.safeParse(raw);
+    if (raw === undefined || !parsed.success) return;
+    this.filters = parsed.data;
+    this.scheduleContext();
   }
 
   private waitForInput(): Promise<void> {
@@ -307,12 +383,15 @@ export class BridgeRelay {
   private onReady(payload: WebPayload<"ready">): void {
     this.setStage(payload.stage, "ready");
     void this.report({ status: "ready", stage: payload.stage });
+    for (const wake of [...this.readyWaiters]) wake(true);
     this.startPolling();
   }
 
   private onStateEvent(payload: WebPayload<"state:event">): void {
     const event: StateEvent = { kind: payload.kind, summary: payload.summary, ts: payload.ts ?? this.deps.now() };
     this.pending.push(event);
+    this.recent.push(event);
+    if (this.recent.length > RECENT_EVENTS_MAX) this.recent.shift();
     this.snapshot[event.kind] = event.summary;
     this.flushTimer ??= setTimeout(() => this.guard(this.flush()), this.options.batchMs ?? 500);
     this.scheduleContext();
@@ -388,11 +467,7 @@ export class BridgeRelay {
   }
 
   private async onAck(payload: WebPayload<"cmd:ack">): Promise<void> {
-    const nextFilters = Filters.safeParse(payload.state.filters);
-    if (nextFilters.success && payload.state.filters !== undefined) {
-      this.filters = nextFilters.data;
-      this.scheduleContext();
-    }
+    this.adoptFilters(payload.state.filters);
     await this.flushNow();
     await this.callTool("ack_ui_command", {
       viewId: this.options.viewId,

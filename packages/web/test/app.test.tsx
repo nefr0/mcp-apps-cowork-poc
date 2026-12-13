@@ -113,6 +113,61 @@ describe("website app", () => {
     expect(calls.some((url) => url.pathname === "/api/actions/apply")).toBe(true);
   });
 
+  it("view_navigate switches the page and view_get_state reports it", async () => {
+    const transport = new FakeTransport();
+    await renderApp(transport);
+    expect(transport.viewHandler).toBeDefined();
+
+    let navigated: Record<string, unknown> | undefined;
+    await act(async () => {
+      navigated = await transport.viewHandler?.("view_navigate", { tab: "orders" });
+    });
+    expect(navigated).toEqual({ route: "/orders" });
+    await waitFor(() => expect(screen.getByRole("link", { name: "Orders" }).getAttribute("aria-current")).toBe("page"));
+
+    let state: Record<string, unknown> | undefined;
+    await act(async () => {
+      state = await transport.viewHandler?.("view_get_state", { detail: "summary" });
+    });
+    expect(state).toMatchObject({ route: "/orders", filters: {}, kpis: { revenue: 250, orders: 3, matched: 42 } });
+    expect(JSON.stringify(state).length).toBeLessThanOrEqual(1500);
+    expect((state?.rows as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it("view_set_filters applies filters and emits an action event", async () => {
+    const transport = new FakeTransport();
+    await renderApp(transport);
+    let result: Record<string, unknown> | undefined;
+    await act(async () => {
+      result = await transport.viewHandler?.("view_set_filters", { region: "apac", apply: true });
+    });
+    expect(result).toMatchObject({ filters: { region: "apac" }, matched: 7, scenario: "applied" });
+    await waitFor(() => expect((screen.getByLabelText("Region") as HTMLSelectElement).value).toBe("apac"));
+    expect(transport.eventsOfKind("action").some((line) => line.includes("command_apply"))).toBe(true);
+  });
+
+  it("view_click_action runs the same calls as the buttons", async () => {
+    const transport = new FakeTransport();
+    await renderApp(transport);
+    let saved: Record<string, unknown> | undefined;
+    await act(async () => {
+      saved = await transport.viewHandler?.("view_click_action", { action: "save_snapshot", label: "from model" });
+    });
+    expect(transport.callTool).toHaveBeenCalledWith("save_snapshot", { label: "from model" });
+    expect(saved).toMatchObject({ action: "save_snapshot", label: "from model" });
+    await act(async () => {
+      await transport.viewHandler?.("view_click_action", { action: "server_recalc" });
+    });
+    expect(transport.callTool).toHaveBeenCalledWith("query_sales_data", { view: "calculated", use_ui_filters: true });
+  });
+
+  it("rejects unknown view tools and invalid arguments", async () => {
+    const transport = new FakeTransport();
+    await renderApp(transport);
+    await expect(transport.viewHandler?.("view_bogus", {})).rejects.toThrow(/unknown view tool/);
+    await expect(transport.viewHandler?.("view_navigate", { tab: "home" })).rejects.toThrow(/invalid arguments/);
+  });
+
   it("sends the Claude buttons through the transport", async () => {
     const transport = new FakeTransport("iframe");
     await renderApp(transport);

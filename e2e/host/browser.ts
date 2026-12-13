@@ -15,6 +15,7 @@ const state = {
   openedLinks: [] as string[],
   toolCallsFromApp: [] as AppToolCall[],
   tools: undefined as Tool[] | undefined,
+  bridge: undefined as AppBridge | undefined,
 };
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {
@@ -127,6 +128,7 @@ async function openApp(
   if (!appWindow) throw new Error("iframe has no contentWindow");
 
   const bridge = createBridge(frame);
+  state.bridge = bridge;
   const initialized = waitForInitialized(bridge);
   await bridge.connect(new PostMessageTransport(appWindow, appWindow));
   frame.src = staged.url;
@@ -138,9 +140,25 @@ async function openApp(
   return result;
 }
 
+function openBridge(): AppBridge {
+  if (!state.bridge) throw new Error("no app open: call openApp first");
+  return state.bridge;
+}
+
+/** Tools the open app registered itself, via the bridge (tools/list to the app). */
+async function listViewTools(): Promise<Tool[]> {
+  return (await openBridge().listTools({})).tools;
+}
+
+function callViewTool(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  return openBridge().callTool({ name, arguments: args }) as Promise<CallToolResult>;
+}
+
 window.hostApi = {
   openApp,
   callTool: (name, args = {}) => callToolViaNode(name, args),
+  listViewTools,
+  callViewTool: (name, args = {}) => callViewTool(name, args),
   modelContext: () => state.modelContext,
   messages: () => [...state.messages],
   openedLinks: () => [...state.openedLinks],

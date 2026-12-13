@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRelay, fromWeb, structured, VIEW_ID } from "./fixtures";
+import { createRelay, fromWeb, readyRelay, structured, VIEW_ID } from "./fixtures";
 
 const OPEN_ID = "open-9";
 
@@ -264,5 +264,58 @@ describe("host relays", () => {
     expect(app.openLink).toHaveBeenCalledTimes(1);
     expect(app.openLink).toHaveBeenCalledWith({ url: "https://web.example.test/auth/link" });
     relay.stop();
+  });
+});
+
+describe("view calls", () => {
+  it("waits for ready, then posts view:call and resolves on the matching id", async () => {
+    const { relay, posted } = createRelay();
+    relay.setToolInput({});
+    await relay.start();
+    const pending = relay.viewCall("view_navigate", { tab: "orders" });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(posted.some((message) => message.type === "view:call")).toBe(false);
+    relay.handle(fromWeb("hello", {}));
+    relay.handle(fromWeb("ready", { stage: "data_ready" }));
+    await vi.advanceTimersByTimeAsync(0);
+    const call = posted.find((message) => message.type === "view:call");
+    expect(call?.id).toBeTruthy();
+    relay.handle(fromWeb("view:result", { ok: true, result: { route: "/orders" } }, "other-id"));
+    relay.handle(fromWeb("view:result", { ok: true, result: { route: "/orders" } }, call?.id));
+    await expect(pending).resolves.toEqual({ ok: true, result: { route: "/orders" }, error: undefined });
+    relay.stop();
+  });
+
+  it("keeps the last 20 state events", async () => {
+    const { relay } = await readyRelay();
+    for (let index = 0; index < 25; index += 1) {
+      relay.handle(fromWeb("state:event", { kind: "action", summary: `event ${index}`, ts: index }));
+    }
+    const events = relay.recentEvents();
+    expect(events).toHaveLength(20);
+    expect(events[0]?.summary).toBe("event 5");
+    expect(events.at(-1)?.summary).toBe("event 24");
+    relay.stop();
+  });
+
+  it("adopts filters from a successful view_set_filters and schedules model context", async () => {
+    const { relay, app, posted } = await readyRelay();
+    const pending = relay.viewCall("view_set_filters", { region: "emea", apply: true });
+    await vi.advanceTimersByTimeAsync(0);
+    const call = posted.filter((message) => message.type === "view:call").at(-1);
+    relay.handle(fromWeb("view:result", { ok: true, result: { filters: { region: "emea" } } }, call?.id));
+    await pending;
+    await vi.advanceTimersByTimeAsync(800);
+    expect(app.updateModelContext).toHaveBeenCalledTimes(1);
+    expect(app.updateModelContext.mock.calls[0]?.[0]?.structuredContent).toMatchObject({ filters: { region: "emea" } });
+    relay.stop();
+  });
+
+  it("settles pending calls on stop", async () => {
+    const { relay } = await readyRelay();
+    const pending = relay.viewCall("view_get_state", { detail: "summary" });
+    await vi.advanceTimersByTimeAsync(0);
+    relay.stop();
+    await expect(pending).resolves.toMatchObject({ ok: false, error: "stopped" });
   });
 });

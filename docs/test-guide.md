@@ -10,7 +10,7 @@ Run from the repo root.
 | `npm run build --workspaces --if-present` | Builds every package. Check at least 6 hashed `.js` files in `packages/web/dist/assets` and one `packages/mcp-shell/dist/index.html` |
 | `npm test --workspaces --if-present` | Unit and component tests (vitest) in each package |
 | `npm run typecheck --workspaces --if-present` | `tsc --noEmit` per package, sources and tests |
-| `npm run e2e` | Playwright specs against the test host in `e2e/` (host built on `ext-apps/app-bridge` plus an MCP client). Covers open (ready, failed, unconfirmed), state sync, `set_ui_filters`, handoff login |
+| `npm run e2e` | Playwright specs against the test host in `e2e/` (host built on `ext-apps/app-bridge` plus an MCP client). Covers open (ready, failed, unconfirmed), state sync, `set_ui_filters`, handoff login, view tools (`listViewTools`/`callViewTool` through the app bridge, spec `view-tools.spec.ts`) |
 | `npm run tools:list -w @poc/e2e` | Starts the stack, gets a token by scripted PKCE, lists tools with `@modelcontextprotocol/client`. Exits 0 only with 7 model-visible and 5 app-only tools |
 | `bash deploy/run-local.sh` then `bash deploy/smoke.sh local` | Starts the three services (needs `.env.local`, logs and pids in `logs/`) and checks health on 8811, 8812, 8813, the `/mcp` 401 challenge, PRM and issuer. `bash deploy/stop-local.sh` stops them |
 | `bash deploy/smoke.sh public` | Same checks against the `PUBLIC_*` URLs through the tunnel |
@@ -71,6 +71,7 @@ Use after the connector is connected. Each maps to experiments in [experiments.m
 | 2 | "Open the sales console, then tell me which stage it reached and what user I am signed in as." | Handoff login reached `authed` and `data_ready` | E3 |
 | 3 | "What am I looking at in the console right now?" | Model answers from `updateModelContext` or `get_ui_state` without the 5000 rows in context | E7 |
 | 4 | "Show only EMEA software orders that are paid, then tell me the total revenue." | `set_ui_filters` applies, then `query_sales_data` with `use_ui_filters` returns a server-side total | E7 |
+| 4b | "Go to the orders tab and filter to EMEA." | If the host lists the `view_*` tools, the model uses `view_navigate` and `view_set_filters` and the live UI changes. Otherwise it falls back to `set_ui_filters` | E8 |
 | 5 | "Show the asset fetch log and say which chunks came from cache." | `get_asset_fetch_log`: network vs cache per chunk | E6 |
 | 6 | Click "Ask Claude about this view", then "Save snapshot", then "Server recalculation" in the UI. | Prompt button posts into chat. Tool buttons call the server | E7 |
 | 7 | "Close this and open the sales console again." Repeat in a new chat and after a server restart. | Reopen behavior and chunk caching | E6 |

@@ -101,8 +101,25 @@ Envelope: `{poc: "bridge", ver: 1, type, id?, payload}`. Both sides check the ex
 | shell to web | `token` | `{jwt, exp}` |
 | shell to web | `cmd` | `{id, kind: "set_filters"\|"apply", filters?}`. Both merge `filters` into the applied set; `apply` without filters promotes the user's draft, then posts the scenario |
 | shell to web | `tool:result` | result of a `ui:tool` call |
+| shell to web | `view:call` | `{tool, args}`, envelope `id` required. A view tool call from the host |
+| web to shell | `view:result` | `{ok, result?, error?}`, same `id` as the `view:call` |
 
 The shell holds the MCP Apps handlers (`ontoolinput` and others) and registers them before `connect()`, so no early notification is missed.
+
+## View tools
+
+The shell registers four tools on the App itself (`app.registerTool`, before `connect()`, capability `tools: {listChanged: true}`). The host lists them with `tools/list` and calls them with `tools/call` over the app bridge (`AppBridge.listTools`, `AppBridge.callTool`). They act on the live screen, not on server state.
+
+| Tool | Input | Effect |
+| --- | --- | --- |
+| `view_navigate` | `{tab: "dashboard"\|"orders"\|"analytics"\|"settings"}` | Switches the visible tab |
+| `view_set_filters` | same as `set_ui_filters` | Sets filters; `apply: true` also runs the scenario |
+| `view_get_state` | `{detail?: "summary"\|"raw"}` | `{route, filters, draft, kpis, rows}` plus shell `display_mode` and `recent_events` (last 20). Summary is at most 1.5 KB, raw at most 25 rows |
+| `view_click_action` | `{action: "save_snapshot"\|"server_recalc", label?}` | Presses the action button |
+
+Call path: host `tools/call` to the App callback (`view-tools.ts`), `BridgeRelay.viewCall`, `view:call` to the website, handler in `CommandBridge`, `view:result` back, `CallToolResult` (JSON text plus `structuredContent`). The relay waits up to 10 s for the website to be ready (else `view_not_ready`) and 30 s per call. Expiry gives an `isError` result `{"error":"timeout","note":"action may have happened"}`.
+
+When the host lists the `view_*` tools, prefer them. Otherwise use the server tools `set_ui_filters` (queued command, polled by the shell) and `get_ui_state` (history, not the live screen). `BRIDGE_VER` stays 1: the two new message types are additive.
 
 ## State store and context hygiene
 

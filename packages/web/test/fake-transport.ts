@@ -1,4 +1,4 @@
-import type { CommandResult, StateEvent, Transport, TransportMode, UiCommand } from "@poc/shared/browser";
+import type { CommandResult, StateEvent, Transport, TransportMode, UiCommand, ViewCallHandler } from "@poc/shared/browser";
 import { vi } from "vitest";
 
 type CommandHandler = (cmd: UiCommand) => Promise<CommandResult>;
@@ -7,6 +7,7 @@ type CommandHandler = (cmd: UiCommand) => Promise<CommandResult>;
 export class FakeTransport implements Transport {
   mode: TransportMode;
   handler: CommandHandler | undefined;
+  viewHandler: ViewCallHandler | undefined;
   readonly events: Omit<StateEvent, "ts">[] = [];
   readonly init = vi.fn(async () => ({ viewId: "view-1", filters: {} }));
   readonly getToken = vi.fn(async () => "test-token");
@@ -28,6 +29,13 @@ export class FakeTransport implements Transport {
     this.handler = handler;
     return () => {
       if (this.handler === handler) this.handler = undefined;
+    };
+  }
+
+  onViewCall(handler: ViewCallHandler): () => void {
+    this.viewHandler = handler;
+    return () => {
+      if (this.viewHandler === handler) this.viewHandler = undefined;
     };
   }
 

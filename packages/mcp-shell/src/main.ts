@@ -4,6 +4,7 @@ import { BridgeRelay, type ShellStatus } from "./bridge-relay";
 import { APP_DISPLAY_MODES, DisplayModeController, renderDisplayControl } from "./display-mode";
 import { createInlineChannel, mountInline } from "./inline";
 import { renderStatus } from "./status-strip";
+import { registerViewTools } from "./view-tools";
 
 const DEV_WEB_ORIGIN = "http://localhost:8811";
 const SHELL_INFO = { name: "poc-sales-console-shell", version: "0.0.0" };
@@ -32,7 +33,7 @@ async function run(): Promise<void> {
   const strip = mustFind("#poc-status");
   const stage = mustFind("#poc-stage");
   const viewId = crypto.randomUUID();
-  const app = new App(SHELL_INFO, { availableDisplayModes: APP_DISPLAY_MODES });
+  const app = new App(SHELL_INFO, { availableDisplayModes: APP_DISPLAY_MODES, tools: { listChanged: true } });
   const displayBox = document.createElement("span");
   displayBox.className = "poc-display";
   strip.append(displayBox);
@@ -52,6 +53,8 @@ async function run(): Promise<void> {
     },
     { viewId, ancestorOrigins: Array.from(location.ancestorOrigins ?? []) },
   );
+
+  registerViewTools(app, relay, display);
 
   // Handlers first: the host may push tool input right after the handshake.
   app.ontoolinput = (params) => relay.setToolInput(params.arguments);

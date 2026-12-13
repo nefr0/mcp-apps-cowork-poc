@@ -89,6 +89,9 @@ export interface CommandResult {
   state: UiStateRecord;
 }
 
+/** Runs one view tool against the live screen; rejects on unknown tool or failure. */
+export type ViewCallHandler = (tool: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+
 /** Website side of the host link. standalone: direct auth; iframe: bridge; inline: same-window. */
 export interface Transport {
   mode: TransportMode;
@@ -97,6 +100,8 @@ export interface Transport {
   emit(event: Omit<StateEvent, "ts">): void;
   /** Registers the command handler; returns an unsubscribe function. */
   onCommand(handler: (cmd: UiCommand) => Promise<CommandResult>): () => void;
+  /** Registers the view-tool handler; calls arriving earlier are queued. Returns an unsubscribe function. */
+  onViewCall(handler: ViewCallHandler): () => void;
   ready(stage: Stage): void;
   failed(stage: string, reason: string): void;
   prompt(text: string): void;

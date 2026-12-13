@@ -10,6 +10,12 @@ import {
   TOOL_NAMES,
   TOOL_RESULT_SCHEMAS,
   TOOL_VISIBILITY,
+  VIEW_TOOL_INPUT_SCHEMAS,
+  VIEW_TOOL_NAMES,
+  ViewClickActionInput,
+  ViewGetStateInput,
+  ViewNavigateInput,
+  ViewSetFiltersInput,
 } from "../src";
 
 describe("tool catalogue", () => {
@@ -50,5 +56,23 @@ describe("input limits", () => {
   it("applies orders query defaults and rejects unknown enum values", () => {
     expect(OrdersQuery.parse({})).toMatchObject({ page: 1, page_size: 50 });
     expect(OrdersQuery.safeParse({ region: "mars" }).success).toBe(false);
+  });
+});
+
+describe("view tools", () => {
+  it("lists four view tools with an input schema each", () => {
+    expect([...VIEW_TOOL_NAMES]).toEqual(["view_navigate", "view_set_filters", "view_get_state", "view_click_action"]);
+    expect(Object.keys(VIEW_TOOL_INPUT_SCHEMAS)).toEqual([...VIEW_TOOL_NAMES]);
+  });
+
+  it("validates inputs", () => {
+    expect(ViewNavigateInput.safeParse({ tab: "orders" }).success).toBe(true);
+    expect(ViewNavigateInput.safeParse({ tab: "home" }).success).toBe(false);
+    expect(ViewSetFiltersInput.safeParse({ region: "emea", apply: true }).success).toBe(true);
+    expect(ViewSetFiltersInput.safeParse({ region: "mars" }).success).toBe(false);
+    expect(ViewGetStateInput.safeParse({ detail: "raw" }).success).toBe(true);
+    expect(ViewGetStateInput.safeParse({}).success).toBe(false);
+    expect(ViewClickActionInput.safeParse({ action: "save_snapshot", label: "q1" }).success).toBe(true);
+    expect(ViewClickActionInput.safeParse({ action: "ask_claude" }).success).toBe(false);
   });
 });

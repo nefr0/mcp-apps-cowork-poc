@@ -13,6 +13,7 @@ Result values: `pass`, `fail`, `partial`, `not run`, plus a short note. Evidence
 | E5 | Does in-frame redirect login work (`ALLOW_INFRAME_LOGIN`, partitioned cookies)? | Sign-in completes inside the frame and the session survives a reload | | | | |
 | E6 | Are website chunks cached when reopening: same chat, new chat, after server restart? | Per chunk, network vs cache (asset log plus `transferSize` 0). Hashed chunks should hit cache on reopen | | | | |
 | E7 | Does the model see UI state and can it act on the UI? Four checks: `updateModelContext` visible to the model, prompt button, tool button, `set_ui_filters` | Model quotes the snapshot. Prompt appears in chat. Tool button result appears in state. Filters change in the UI | | | | |
+| E8 | Does the host list and call the view tools the app registers (`tools/list`, `tools/call` over the app bridge)? | Model sees `view_navigate`, `view_set_filters`, `view_get_state`, `view_click_action` and a call changes the visible UI | | | | |
 | CIMD | Does Claude register through CIMD, or fall back to DCR? | Auth log shows a CIMD metadata fetch, or a `/register` call | | | | |
 
 ## E6 detail
@@ -32,6 +33,16 @@ Result values: `pass`, `fail`, `partial`, `not run`, plus a short note. Evidence
 | "Ask Claude about this view" posts a prompt | | |
 | "Save snapshot" and "Server recalculation" call tools | | |
 | `set_ui_filters` changes the UI and returns `applied` | | |
+
+## E8 detail
+
+| Check | Cowork | Desktop chat |
+| --- | --- | --- |
+| Model lists the four `view_*` tools | | |
+| `view_navigate` orders switches the tab | | |
+| `view_set_filters` with `apply` changes the filter controls | | |
+| `view_get_state` returns `route` and filters of the live screen | | |
+| `view_click_action` `save_snapshot` saves a snapshot | | |
 
 ## Known unknowns going in
 

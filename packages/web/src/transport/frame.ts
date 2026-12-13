@@ -5,6 +5,7 @@ import {
   makeEnvelope,
   parseEnvelope,
   type BridgeEnvelope,
+  type BridgePayload,
   type CommandResult,
   type Stage,
   type StateEvent,
@@ -12,6 +13,7 @@ import {
   type TransportInit,
   type TransportMode,
   type UiCommand,
+  type ViewCallHandler,
 } from "@poc/shared/browser";
 
 export interface Channel {
@@ -78,6 +80,12 @@ interface PendingTool {
   timer: ReturnType<typeof setTimeout>;
 }
 
+interface QueuedViewCall {
+  id: string | undefined;
+  tool: string;
+  args: Record<string, unknown>;
+}
+
 type CommandHandler = (cmd: UiCommand) => Promise<CommandResult>;
 type MessageOf<T extends BridgeMessage["type"]> = Extract<BridgeMessage, { type: T }>;
 
@@ -88,8 +96,10 @@ class BridgeTransportImpl implements BridgeTransport {
   private readonly tools = new Map<string, PendingTool>();
   private readonly waiters: Array<Deferred<string>> = [];
   private readonly queued: UiCommand[] = [];
+  private readonly queuedViewCalls: QueuedViewCall[] = [];
   private readonly unsubscribe: () => void;
   private handler: CommandHandler | undefined;
+  private viewHandler: ViewCallHandler | undefined;
   private token: { jwt: string; exp: number } | undefined;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private fallbackTimer: ReturnType<typeof setTimeout> | undefined;
@@ -140,6 +150,14 @@ class BridgeTransportImpl implements BridgeTransport {
     };
   }
 
+  onViewCall(handler: ViewCallHandler): () => void {
+    this.viewHandler = handler;
+    for (const call of this.queuedViewCalls.splice(0)) void this.runViewCall(call);
+    return () => {
+      if (this.viewHandler === handler) this.viewHandler = undefined;
+    };
+  }
+
   ready(stage: Stage): void {
     this.channel.send(makeEnvelope("ready", { stage }));
   }
@@ -183,6 +201,9 @@ class BridgeTransportImpl implements BridgeTransport {
       case "tool:result":
         this.acceptToolResult(message);
         break;
+      case "view:call":
+        this.acceptViewCall({ id: message.id, ...message.payload });
+        break;
       default:
         break;
     }
@@ -195,6 +216,21 @@ class BridgeTransportImpl implements BridgeTransport {
     clearTimeout(pending.timer);
     if (message.payload.ok) pending.settle.resolve(message.payload.result);
     else pending.settle.reject(new Error(message.payload.error ?? `tool ${message.payload.name} failed`));
+  }
+
+  private acceptViewCall(call: QueuedViewCall): void {
+    if (this.viewHandler) void this.runViewCall(call);
+    else this.queuedViewCalls.push(call);
+  }
+
+  private async runViewCall(call: QueuedViewCall): Promise<void> {
+    let payload: BridgePayload<"view:result">;
+    try {
+      payload = { ok: true, result: await this.viewHandler!(call.tool, call.args) };
+    } catch (error) {
+      payload = { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+    this.channel.send(makeEnvelope("view:result", payload, call.id));
   }
 
   private acceptCommand(cmd: UiCommand): void {

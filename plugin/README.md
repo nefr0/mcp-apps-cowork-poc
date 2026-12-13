@@ -28,3 +28,8 @@ Claude plugin that bundles a remote MCP connector (`sales-console`) and a skill 
 
 - `.mcp.json` is generated at build time from `PUBLIC_MCP_URL`. It is not committed.
 - Restarting the tunnel or server changes nothing in the zip, but reconnect the connector if its URL changed.
+
+## One-click open
+
+- Cowork: run `/sales-console-poc:open-console`.
+- claude.ai web: open the Artifacts page and click the sales console tile, or pin it to the sidebar. The tile is the global entry point declared by the `open_sales_console` tool. Desktop and Cowork support for the tile is not stated in the docs.

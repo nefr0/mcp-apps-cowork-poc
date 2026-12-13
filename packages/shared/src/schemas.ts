@@ -295,6 +295,31 @@ export type AckUiCommandInput = z.infer<typeof AckUiCommandInput>;
 export const AckUiCommandResult = Ack;
 export type AckUiCommandResult = z.infer<typeof AckUiCommandResult>;
 
+// view tools (model-facing, executed by the live website through the bridge)
+export const ViewTab = z.enum(["dashboard", "orders", "analytics", "settings"]);
+export type ViewTab = z.infer<typeof ViewTab>;
+export const ViewNavigateInput = z.object({ tab: ViewTab });
+export type ViewNavigateInput = z.infer<typeof ViewNavigateInput>;
+export const ViewSetFiltersInput = SetUiFiltersInput;
+export type ViewSetFiltersInput = z.infer<typeof ViewSetFiltersInput>;
+export const ViewGetStateInput = z.object({ detail: z.enum(["summary", "raw"]) });
+export type ViewGetStateInput = z.infer<typeof ViewGetStateInput>;
+export const ViewClickActionInput = z.object({
+  action: z.enum(["save_snapshot", "server_recalc"]),
+  label: z.string().min(1).max(100).optional(),
+});
+export type ViewClickActionInput = z.infer<typeof ViewClickActionInput>;
+
+export const VIEW_TOOL_NAMES = ["view_navigate", "view_set_filters", "view_get_state", "view_click_action"] as const;
+export type ViewToolName = (typeof VIEW_TOOL_NAMES)[number];
+
+export const VIEW_TOOL_INPUT_SCHEMAS = {
+  view_navigate: ViewNavigateInput,
+  view_set_filters: ViewSetFiltersInput,
+  view_get_state: ViewGetStateInput,
+  view_click_action: ViewClickActionInput,
+} as const;
+
 export const TOOL_NAMES = [
   "open_sales_console",
   "get_ui_status",

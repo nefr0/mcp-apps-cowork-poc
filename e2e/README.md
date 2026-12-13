@@ -9,7 +9,7 @@ Browser tests for the whole stack. A test host page plays the Claude host: it op
 - `stack/token.ts`: scripted login. Registers a public client, runs auth-code plus PKCE as alice (login form, consent form, redirect to `http://127.0.0.1:9/cb`), returns an access token for the MCP URL.
 - `stack/fixture.ts`: `host` fixture (token, test host, page) and helpers.
 - `stack/urls.ts`: local URLs and demo credentials.
-- `specs/`: open, unconfirmed, filters, context, inline.
+- `specs/`: open, unconfirmed, filters, context, inline, view-tools.
 
 ## Run
 
