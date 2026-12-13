@@ -1,6 +1,7 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 import { parseEnvelope, type BridgeEnvelope } from "@poc/shared/browser";
 import { BridgeRelay, type ShellStatus } from "./bridge-relay";
+import { APP_DISPLAY_MODES, DisplayModeController, renderDisplayControl } from "./display-mode";
 import { createInlineChannel, mountInline } from "./inline";
 import { renderStatus } from "./status-strip";
 
@@ -31,7 +32,13 @@ async function run(): Promise<void> {
   const strip = mustFind("#poc-status");
   const stage = mustFind("#poc-stage");
   const viewId = crypto.randomUUID();
-  const app = new App(SHELL_INFO);
+  const app = new App(SHELL_INFO, { availableDisplayModes: APP_DISPLAY_MODES });
+  const displayBox = document.createElement("span");
+  displayBox.className = "poc-display";
+  strip.append(displayBox);
+  const display = new DisplayModeController(app, (mode) =>
+    renderDisplayControl(displayBox, mode, () => void display.toggle()),
+  );
   const channel = createInlineChannel();
   let frame: HTMLIFrameElement | undefined;
   let sendToWeb: (message: BridgeEnvelope) => void = () => {};
@@ -49,6 +56,7 @@ async function run(): Promise<void> {
   // Handlers first: the host may push tool input right after the handshake.
   app.ontoolinput = (params) => relay.setToolInput(params.arguments);
   app.ontoolresult = (params) => console.debug("[shell] tool result", params.isError === true);
+  app.onhostcontextchanged = (context) => display.hostContextChanged(context);
   app.onteardown = async () => {
     relay.stop();
     frame?.remove();
@@ -62,6 +70,9 @@ async function run(): Promise<void> {
   });
 
   await app.connect();
+  // Before waiting for the site so the host resizes while the page loads.
+  renderDisplayControl(displayBox, display.mode, () => void display.toggle());
+  await display.request("fullscreen");
   const mode = await relay.start();
   if (mode === "inline") {
     sendToWeb = channel.deliver;
