@@ -1,0 +1,165 @@
+{
+  "title": "MCP Apps Cowork POC",
+  "subtitle": "Claude host renders a sandboxed shell that frames the sales website; MCP server drives it",
+  "items": [
+    {
+      "group": "Claude host",
+      "sub": "Cowork / Desktop",
+      "border": "solid",
+      "color": "orange",
+      "icon": "bot",
+      "items": [
+        {
+          "id": "host",
+          "label": "Claude host",
+          "tech": "MCP client",
+          "desc": "Calls tools, renders ui:// resource",
+          "icon": "sparkles",
+          "color": "orange",
+          "step": 1
+        },
+        {
+          "id": "shell",
+          "label": "MCP shell",
+          "tech": "ui://sales-console sandbox",
+          "desc": "MCP Apps App, bridge relay",
+          "icon": "app-window",
+          "color": "purple",
+          "status": "added",
+          "step": 3
+        },
+        {
+          "id": "web",
+          "label": "Website iframe",
+          "tech": "React, 14 chunks",
+          "desc": "Orders, analytics, filters",
+          "icon": "layout-dashboard",
+          "color": "pink",
+          "status": "added",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "group": "Cloudflare",
+      "sub": "mcpapps-*.nefro.dev",
+      "border": "solid",
+      "color": "slate",
+      "icon": "cloud",
+      "status": "added",
+      "items": [
+        {
+          "id": "tunnel",
+          "label": "Cloudflare tunnel",
+          "tech": "HTTPS to 127.0.0.1",
+          "desc": "One hostname per service",
+          "icon": "cable",
+          "color": "slate",
+          "status": "added"
+        }
+      ]
+    },
+    {
+      "group": "Local services",
+      "sub": "127.0.0.1",
+      "border": "dashed",
+      "color": "blue",
+      "icon": "server",
+      "status": "added",
+      "items": [
+        {
+          "id": "mcp",
+          "label": "MCP server :8812",
+          "tech": "Streamable HTTP",
+          "desc": "12 tools, coordinator, state store, token minter",
+          "icon": "plug",
+          "color": "blue",
+          "status": "added",
+          "step": 2
+        },
+        {
+          "id": "api",
+          "label": "API :8811",
+          "tech": "Node, JWT middleware",
+          "desc": "Orders, stats, static website, asset log",
+          "icon": "database",
+          "color": "teal",
+          "status": "added",
+          "step": 5
+        },
+        {
+          "id": "auth",
+          "label": "OIDC auth :8813",
+          "tech": "oidc-provider",
+          "desc": "Issuer, JWKS, users alice and bob",
+          "icon": "key-round",
+          "color": "indigo",
+          "status": "added"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "host",
+      "to": "tunnel",
+      "label": "tools/call + Bearer",
+      "step": 1,
+      "status": "added"
+    },
+    {
+      "from": "tunnel",
+      "to": "mcp",
+      "label": "HTTPS",
+      "status": "added"
+    },
+    {
+      "from": "host",
+      "to": "shell",
+      "label": "renders ui://",
+      "step": 3,
+      "status": "added"
+    },
+    {
+      "from": "shell",
+      "to": "web",
+      "label": "postMessage bridge",
+      "step": 4,
+      "both": true,
+      "status": "added"
+    },
+    {
+      "from": "web",
+      "to": "tunnel",
+      "label": "fetch + Bearer",
+      "step": 5,
+      "status": "added"
+    },
+    {
+      "from": "tunnel",
+      "to": "api",
+      "label": "HTTPS",
+      "status": "added"
+    },
+    {
+      "from": "mcp",
+      "to": "api",
+      "label": "self-minted token",
+      "status": "added"
+    },
+    {
+      "from": "mcp",
+      "to": "auth",
+      "label": "JWKS",
+      "dashed": true,
+      "status": "added"
+    },
+    {
+      "from": "api",
+      "to": "auth",
+      "label": "JWKS",
+      "dashed": true,
+      "status": "added"
+    }
+  ]
+}
