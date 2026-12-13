@@ -7,7 +7,7 @@ export const EVENT_LOG = "mcp-events.jsonl";
 
 const REPO_LOGS = resolve(fileURLToPath(new URL("../../../../logs", import.meta.url)));
 const DETAIL_KEYS = ["stage", "reason", "viewId", "open_id"] as const;
-const READY_INPUT_KEYS = ["status", "stage", "ancestorOrigins"] as const;
+const READY_INPUT_KEYS = ["status", "stage", "ancestorOrigins", "host"] as const;
 
 export interface ToolCallRecord {
   tool: string;

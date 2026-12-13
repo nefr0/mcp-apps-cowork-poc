@@ -42,4 +42,22 @@ describe("bridge", () => {
     expect(parseEnvelope(failure, WEB, WEB)?.type).toBe("view:result");
     expect(parseEnvelope({ poc: "bridge", ver: 1, type: "view:call", payload: { tool: 1 } }, WEB, WEB)).toBeNull();
   });
+
+  it("round-trips ui:attach and bounds its payload", () => {
+    const attach = makeEnvelope("ui:attach", {
+      id: "u1",
+      name: "pixel.png",
+      mime: "image/png",
+      note: "Uploaded pixel.png",
+      image: { mimeType: "image/png", data: "AAAA" },
+    });
+    expect(parseEnvelope(JSON.parse(JSON.stringify(attach)), WEB, WEB)).toEqual(attach);
+    const text = makeEnvelope("ui:attach", { id: "u2", name: "a.csv", mime: "text/csv", note: "n", excerpt: "x".repeat(2000) });
+    expect(parseEnvelope(text, WEB, WEB)?.type).toBe("ui:attach");
+    const tooLong = { ...text, payload: { ...text.payload, excerpt: "x".repeat(2001) } };
+    expect(parseEnvelope(tooLong, WEB, WEB)).toBeNull();
+    const hugeImage = { ...attach, payload: { ...attach.payload, image: { mimeType: "image/png", data: "A".repeat(1_400_001) } } };
+    expect(parseEnvelope(hugeImage, WEB, WEB)).toBeNull();
+    expect(parseEnvelope({ ...attach, payload: { id: "u1" } }, WEB, WEB)).toBeNull();
+  });
 });

@@ -2,7 +2,7 @@ import { isGroupList } from "@poc/shared";
 
 const LARGE_CAP_BYTES = 4000;
 const DEFAULT_CAP_BYTES = 1500;
-const LARGE_TOOLS: ReadonlySet<string> = new Set(["get_ui_state", "query_sales_data", "get_asset_fetch_log"]);
+const LARGE_TOOLS: ReadonlySet<string> = new Set(["get_ui_state", "query_sales_data", "get_asset_fetch_log", "get_uploaded_file"]);
 const MAX_STRING_CHARS = 200;
 
 type Json = Record<string, unknown>;

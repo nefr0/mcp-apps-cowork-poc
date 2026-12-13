@@ -1,10 +1,11 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import { APP_ONLY_TOOLS, TOOL_NAMES, TOOL_VISIBILITY, loadEnv, type ToolDeps } from "@poc/shared";
+import { eventLogPath } from "../src/tools/event-log.js";
 import { createApiClient, registerShellResource, registerTools, type ApiClient, type ApiQuery } from "../src/tools/index.js";
 
 vi.mock("../src/http/context.js", () => ({ subFromContext: () => "user-1" }));
@@ -17,10 +18,28 @@ interface ApiCall {
   query: ApiQuery | undefined;
 }
 
+const UPLOAD_INFO = { id: "up-1", name: "sales.csv", kind: "csv", mime: "text/csv", size: 99, created_at: 5, summary: "CSV, 2 rows" };
+const PIXEL_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+/** Mimics GET /api/uploads and /api/uploads/:id for the three modes. */
+function uploadsData(path: string, query: ApiQuery | undefined): unknown {
+  if (path === "/api/uploads") return [UPLOAD_INFO];
+  if (path === "/api/uploads/missing") return undefined;
+  const csv = { columns: ["region", "units"], rows: 2, numeric: { units: { min: 1, max: 2, mean: 1.5 } }, head: [["emea", "1"]] };
+  if (query?.mode === "text") return { status: "ok", file: { ...UPLOAD_INFO, csv }, text: "region,units\nemea,1\napac,2", truncated: false };
+  if (query?.mode === "image" && path === "/api/uploads/big") return { status: "too_large", file: { ...UPLOAD_INFO, kind: "image", image: { width: 9, height: 9 } }, message: "Image is 800 KB" };
+  if (query?.mode === "image") return { status: "ok", file: { ...UPLOAD_INFO, kind: "image", mime: "image/png" }, image: { mimeType: "image/png", data: PIXEL_BASE64 } };
+  return { status: "ok", file: { ...UPLOAD_INFO, csv } };
+}
+
 function fakeApi(calls: ApiCall[]): ApiClient {
   return {
     async get<T>(path: string, sub: string, query?: ApiQuery) {
       calls.push({ path, sub, query });
+      if (path.startsWith("/api/uploads")) {
+        const found = uploadsData(path, query);
+        return found === undefined ? { ok: false as const, message: `API ${path} returned HTTP 404` } : { ok: true as const, data: found as T };
+      }
       const data =
         path === "/api/orders"
           ? { rows: [], page: 1, page_size: 50, total: 0 }
@@ -74,7 +93,7 @@ function textOf(result: { content?: unknown }): string {
 }
 
 describe("registerTools", () => {
-  it("lists all 12 tools with visibility and the open resource uri", async () => {
+  it("lists all 13 tools with visibility and the open resource uri", async () => {
     const client = await connect(fakeDeps());
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
@@ -200,6 +219,83 @@ describe("registerTools", () => {
     await client.callTool({ name: "ack_ui_command", arguments: { viewId: "v1", command_id: "c1", ok: true, state: {} } });
     expect(deps.coordinator.ack).toHaveBeenCalled();
     expect(deps.store.sync).toHaveBeenCalled();
+  });
+});
+
+describe("get_uploaded_file", () => {
+  it("registers as a model-only tool", async () => {
+    const { tools } = await (await connect(fakeDeps())).listTools();
+    expect(tools).toHaveLength(13);
+    const tool = tools.find((entry) => entry.name === "get_uploaded_file");
+    expect((tool?._meta as { ui: { visibility: string[] } }).ui.visibility).toEqual(["model"]);
+  });
+
+  it("summary mode asks the API for the newest upload and returns columns", async () => {
+    const calls: ApiCall[] = [];
+    const client = await connect(fakeDeps(), calls);
+    const result = await client.callTool({ name: "get_uploaded_file", arguments: { mode: "summary" } });
+    expect(calls[0]).toMatchObject({ path: "/api/uploads/latest", sub: "user-1", query: { mode: "summary", max_bytes: 8000 } });
+    expect(textOf(result)).toContain('"columns":["region","units"]');
+    expect((result.content as unknown[]).length).toBe(1);
+  });
+
+  it("text mode returns the meta block plus the file text as its own block", async () => {
+    const calls: ApiCall[] = [];
+    const client = await connect(fakeDeps(), calls);
+    const result = await client.callTool({ name: "get_uploaded_file", arguments: { id: "up-1", mode: "text", max_bytes: 512 } });
+    expect(calls[0]).toMatchObject({ path: "/api/uploads/up-1", query: { mode: "text", max_bytes: 512 } });
+    const blocks = result.content as { type: string; text: string }[];
+    expect(blocks.map((block) => block.type)).toEqual(["text", "text"]);
+    expect(blocks[0]?.text).not.toContain("emea,1");
+    expect(blocks[1]?.text).toBe("region,units\nemea,1\napac,2");
+    expect(result.structuredContent).not.toHaveProperty("text");
+  });
+
+  it("image mode returns an image block and keeps base64 out of structuredContent, text and the event log", async () => {
+    const client = await connect(fakeDeps());
+    const result = await client.callTool({ name: "get_uploaded_file", arguments: { mode: "image" } });
+    const blocks = result.content as { type: string; data?: string; mimeType?: string; text?: string }[];
+    expect(blocks.map((block) => block.type)).toEqual(["text", "image"]);
+    expect(blocks[1]).toMatchObject({ data: PIXEL_BASE64, mimeType: "image/png" });
+    expect(blocks[0]?.text).not.toContain(PIXEL_BASE64);
+    expect(JSON.stringify(result.structuredContent)).not.toContain(PIXEL_BASE64);
+    expect(await readFile(eventLogPath(), "utf8")).not.toContain(PIXEL_BASE64);
+  });
+
+  it("passes too_large through without an image block", async () => {
+    const client = await connect(fakeDeps());
+    const result = await client.callTool({ name: "get_uploaded_file", arguments: { id: "big", mode: "image" } });
+    expect(result.structuredContent).toMatchObject({ status: "too_large", file: { image: { width: 9, height: 9 } } });
+    expect((result.content as unknown[]).length).toBe(1);
+  });
+
+  it("maps an unknown id to not_found", async () => {
+    const client = await connect(fakeDeps());
+    const result = await client.callTool({ name: "get_uploaded_file", arguments: { id: "missing", mode: "summary" } });
+    expect(result.structuredContent).toMatchObject({ status: "not_found" });
+  });
+
+  it("rejects max_bytes outside 256..32000", async () => {
+    const client = await connect(fakeDeps());
+    const outcome = await client
+      .callTool({ name: "get_uploaded_file", arguments: { mode: "text", max_bytes: 100 } })
+      .then((result) => result.isError === true)
+      .catch(() => true);
+    expect(outcome).toBe(true);
+  });
+
+  it("get_ui_state carries uploads and omits them when the API fails", async () => {
+    const client = await connect(fakeDeps());
+    const state = await client.callTool({ name: "get_ui_state", arguments: { source: "both", detail: "summary" } });
+    expect(state.structuredContent).toMatchObject({ uploads: [{ id: "up-1", name: "sales.csv" }] });
+    const broken: ApiClient = { get: async () => ({ ok: false as const, message: "down" }) };
+    const server = new McpServer({ name: "test", version: "0.0.0" });
+    registerTools(server, fakeDeps(), { api: broken });
+    const lone = new Client({ name: "test-client", version: "0.0.0" });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverSide), lone.connect(clientSide)]);
+    const without = await lone.callTool({ name: "get_ui_state", arguments: { source: "both", detail: "summary" } });
+    expect(without.structuredContent).not.toHaveProperty("uploads");
   });
 });
 

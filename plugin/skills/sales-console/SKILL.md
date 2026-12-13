@@ -36,6 +36,14 @@ When the tool list also shows `view_navigate`, `view_set_filters`, `view_get_sta
 
 If a view tool returns `view_not_ready` or a `timeout` error, the action may have happened. Check with `view_get_state` before retrying. If the `view_*` tools are not listed, use `set_ui_filters` and `get_ui_state`.
 
+## Uploaded files
+
+When the user says they uploaded a file (a `file_uploaded` action in the model context, or `uploads` in `get_ui_state` / `view_get_state`), call `get_uploaded_file`:
+
+- `id`: the upload id, or `latest` (default).
+- `mode`: `summary` (default choice: csv columns, row count, numeric stats, first rows), `text` (file text, cut to `max_bytes`, 256..32000), or `image` (png or jpeg as an image block; `too_large` over 750 KB, then use the dimensions in `file.image`).
+- Never guess file contents from the name. `status` `not_found` means the upload is gone (the store is in memory); ask the user to upload again.
+
 ## Rules
 
 - Never request full raw datasets. Prefer `summary` and `calculated` results.

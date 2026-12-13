@@ -33,6 +33,10 @@ The glue that wires these into one process (`src/main.ts`) belongs to the integr
   `UiToken.exp` is in seconds since epoch.
 - The server trusts the proxy headers (`trust proxy`) because it sits behind the Cloudflare tunnel.
 
+## Uploaded files (`src/tools`)
+
+`get_uploaded_file` (model only) calls `GET /api/uploads/<id|latest>` as the user. `register.ts` `splitBlocks()` removes the bulky `text` and `image` fields from the result before `structuredContent`, the model text and the event log, then appends them as their own content blocks (`text`, or `image` with `data` and `mimeType`). The first text block always holds the summary and file meta. An unknown id (API 404) becomes `status: "not_found"`. `get_ui_state` adds `uploads` (list from `GET /api/uploads`) and drops it when the API fails. `report_ui_ready` logs the optional `host` capabilities in `logs/mcp-events.jsonl`.
+
 ## Run
 
 `npm run start -w @poc/mcp-server` runs `src/main.ts` (added at integration). Without `NODE_ENV=production`

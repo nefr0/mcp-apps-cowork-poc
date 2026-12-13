@@ -15,6 +15,7 @@ export class FakeTransport implements Transport {
   readonly failed = vi.fn();
   readonly prompt = vi.fn();
   readonly openLink = vi.fn();
+  readonly attach = vi.fn();
   readonly callTool = vi.fn(async (name: string, _args: Record<string, unknown>) => ({ status: "ok", tool: name }));
 
   constructor(mode: TransportMode = "iframe") {

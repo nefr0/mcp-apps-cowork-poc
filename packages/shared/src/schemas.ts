@@ -147,6 +147,36 @@ export const StateEvent = z.object({
 });
 export type StateEvent = z.infer<typeof StateEvent>;
 
+// uploads
+export const UploadKind = z.enum(["csv", "text", "json", "pdf", "image"]);
+export type UploadKind = z.infer<typeof UploadKind>;
+
+export const UploadInfo = z.object({
+  id: z.string(),
+  name: z.string().max(120),
+  kind: UploadKind,
+  mime: z.string(),
+  size: z.number().int(),
+  created_at: z.number(),
+  summary: z.string().max(200),
+});
+export type UploadInfo = z.infer<typeof UploadInfo>;
+
+export const UploadDetail = UploadInfo.extend({
+  csv: z
+    .object({
+      columns: z.array(z.string()).max(20),
+      rows: z.number().int(),
+      numeric: z.record(z.string(), z.object({ min: z.number(), max: z.number(), mean: z.number() })),
+      /** First 5 data rows, cells cut at 80 chars. */
+      head: z.array(z.array(z.string().max(80))),
+    })
+    .optional(),
+  image: z.object({ width: z.number().int(), height: z.number().int() }).optional(),
+  excerpt: z.string().max(2000).optional(),
+});
+export type UploadDetail = z.infer<typeof UploadDetail>;
+
 const WaitMs = z.number().int().min(0).max(25000);
 const OpenId = z.string().optional();
 const UiState = z.record(z.string(), z.unknown());
@@ -182,6 +212,8 @@ export const GetUiStateResult = z.object({
   backend: z.array(StateEvent).optional(),
   user: z.array(StateEvent).optional(),
   snapshot: UiState.optional(),
+  /** Files the user uploaded, newest first. Omitted when the API is unreachable. */
+  uploads: z.array(UploadInfo).optional(),
 });
 export type GetUiStateResult = z.infer<typeof GetUiStateResult>;
 
@@ -241,6 +273,26 @@ export const GetAssetFetchLogResult = z.object({
 });
 export type GetAssetFetchLogResult = z.infer<typeof GetAssetFetchLogResult>;
 
+// get_uploaded_file
+export const GetUploadedFileInput = z.object({
+  /** Defaults to the newest upload. */
+  id: z.string().optional(),
+  mode: z.enum(["summary", "text", "image"]),
+  max_bytes: z.number().int().min(256).max(32000).default(8000),
+});
+export type GetUploadedFileInput = z.infer<typeof GetUploadedFileInput>;
+export const GetUploadedFileResult = z.object({
+  status: z.enum(["ok", "not_found", "too_large", "unsupported", "error"]),
+  file: UploadDetail.optional(),
+  /** Stripped from structuredContent by the MCP server and sent as its own content block. */
+  text: z.string().optional(),
+  truncated: z.boolean().optional(),
+  /** Stripped from structuredContent by the MCP server and sent as an image content block. */
+  image: z.object({ mimeType: z.string(), data: z.string() }).optional(),
+  message: z.string().optional(),
+});
+export type GetUploadedFileResult = z.infer<typeof GetUploadedFileResult>;
+
 // report_ui_ready (app only)
 export const ReportUiReadyInput = z.object({
   open_id: OpenId,
@@ -250,6 +302,15 @@ export const ReportUiReadyInput = z.object({
   stage: z.string(),
   reason: z.string().optional(),
   ancestorOrigins: z.array(z.string()).optional(),
+  /** Host capabilities seen by the shell (E9 logging); ignored by the coordinator. */
+  host: z
+    .object({
+      message: z.array(z.string()).optional(),
+      updateModelContext: z.array(z.string()).optional(),
+      sandbox: z.unknown().optional(),
+      version: z.unknown().optional(),
+    })
+    .optional(),
 });
 export type ReportUiReadyInput = z.infer<typeof ReportUiReadyInput>;
 export const ReportUiReadyResult = Ack;
@@ -328,6 +389,7 @@ export const TOOL_NAMES = [
   "set_ui_filters",
   "save_snapshot",
   "get_asset_fetch_log",
+  "get_uploaded_file",
   "report_ui_ready",
   "mint_ui_token",
   "sync_ui_state",
@@ -355,6 +417,7 @@ export const TOOL_VISIBILITY: Record<ToolName, readonly ToolVisibility[]> = {
   set_ui_filters: ["model"],
   save_snapshot: ["model", "app"],
   get_asset_fetch_log: ["model"],
+  get_uploaded_file: ["model"],
   report_ui_ready: ["app"],
   mint_ui_token: ["app"],
   sync_ui_state: ["app"],
@@ -370,6 +433,7 @@ export const TOOL_INPUT_SCHEMAS = {
   set_ui_filters: SetUiFiltersInput,
   save_snapshot: SaveSnapshotInput,
   get_asset_fetch_log: GetAssetFetchLogInput,
+  get_uploaded_file: GetUploadedFileInput,
   report_ui_ready: ReportUiReadyInput,
   mint_ui_token: MintUiTokenInput,
   sync_ui_state: SyncUiStateInput,
@@ -385,6 +449,7 @@ export const TOOL_RESULT_SCHEMAS = {
   set_ui_filters: SetUiFiltersResult,
   save_snapshot: SaveSnapshotResult,
   get_asset_fetch_log: GetAssetFetchLogResult,
+  get_uploaded_file: GetUploadedFileResult,
   report_ui_ready: ReportUiReadyResult,
   mint_ui_token: MintUiTokenResult,
   sync_ui_state: SyncUiStateResult,

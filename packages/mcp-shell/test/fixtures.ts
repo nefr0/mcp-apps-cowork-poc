@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import { makeEnvelope, type BridgeEnvelope, type BridgeMessage, type BridgePayload, type BridgeType } from "@poc/shared/browser";
-import { BridgeRelay, type AppPort, type RelayOptions, type ShellStatus, type ToolResult } from "../src/bridge-relay";
+import { BridgeRelay, type AppPort, type HostCaps, type RelayOptions, type ShellStatus, type ToolResult } from "../src/bridge-relay";
 
 export const VIEW_ID = "view-1";
 
@@ -11,7 +11,7 @@ export function structured(data: Record<string, unknown>): ToolResult {
   return { structuredContent: data, content: [{ type: "text", text: JSON.stringify(data) }] };
 }
 
-export function createFakeApp(handlers: Record<string, ToolHandler> = {}) {
+export function createFakeApp(handlers: Record<string, ToolHandler> = {}, hostCaps?: HostCaps) {
   const calls: ToolCall[] = [];
   const app = {
     callServerTool: vi.fn(async (params: { name: string; arguments?: Record<string, unknown> }) => {
@@ -23,16 +23,21 @@ export function createFakeApp(handlers: Record<string, ToolHandler> = {}) {
     sendMessage: vi.fn(async (_params: Parameters<AppPort["sendMessage"]>[0]) => ({})),
     updateModelContext: vi.fn(async (_params: Parameters<AppPort["updateModelContext"]>[0]) => ({})),
     openLink: vi.fn(async (_params: Parameters<AppPort["openLink"]>[0]) => ({})),
+    getHostCapabilities: vi.fn((): HostCaps | undefined => hostCaps),
+    getHostVersion: vi.fn(() => (hostCaps ? { name: "fake-host", version: "1.0.0" } : undefined)),
   };
   const callsTo = (name: string) => calls.filter((call) => call.name === name);
   return { app: app satisfies AppPort, calls, callsTo };
 }
 
-export function createRelay(handlers: Record<string, ToolHandler> = {}, options: Partial<RelayOptions> = {}) {
-  const fake = createFakeApp({
-    mint_ui_token: () => structured({ status: "ok", token: "jwt-1", exp: 1234 }),
-    ...handlers,
-  });
+export function createRelay(handlers: Record<string, ToolHandler> = {}, options: Partial<RelayOptions> = {}, hostCaps?: HostCaps) {
+  const fake = createFakeApp(
+    {
+      mint_ui_token: () => structured({ status: "ok", token: "jwt-1", exp: 1234 }),
+      ...handlers,
+    },
+    hostCaps,
+  );
   const posted: BridgeEnvelope[] = [];
   const statuses: ShellStatus[] = [];
   const relay = new BridgeRelay(

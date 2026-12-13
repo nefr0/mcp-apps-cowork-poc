@@ -1,12 +1,14 @@
 import type { z } from "zod";
 import type {
   Filters,
+  GetUploadedFileResult,
   Order,
   OrdersPage,
   Stats,
   ToolDeps,
   ToolName,
   UiCommand,
+  UploadInfo,
   TOOL_INPUT_SCHEMAS,
   TOOL_RESULT_SCHEMAS,
 } from "@poc/shared";
@@ -86,6 +88,26 @@ function createAssetLogHandler(api: ApiClient): ToolHandler<"get_asset_fetch_log
   };
 }
 
+function createUploadedFileHandler(api: ApiClient): ToolHandler<"get_uploaded_file"> {
+  return async (sub, input) => {
+    const path = `/api/uploads/${encodeURIComponent(input.id ?? "latest")}`;
+    const result = await api.get<GetUploadedFileResult>(path, sub, { mode: input.mode, max_bytes: input.max_bytes });
+    if (result.ok) return result.data;
+    // ApiClient drops the body of non-2xx answers; the API answers 404 for unknown ids and other users' ids.
+    if (result.message.endsWith("HTTP 404")) return { status: "not_found", message: "No such upload." };
+    return { status: "error", message: result.message };
+  };
+}
+
+/** Uploads ride along with the UI state; an unreachable API only drops that field. */
+function createUiStateHandler(deps: ToolDeps, api: ApiClient): ToolHandler<"get_ui_state"> {
+  return async (sub, input) => {
+    const state = deps.store.query(sub, input, deps.coordinator.activeViewId(sub));
+    const uploads = await api.get<UploadInfo[]>("/api/uploads", sub);
+    return uploads.ok ? { ...state, uploads: uploads.data } : state;
+  };
+}
+
 function createSetFiltersHandler(deps: ToolDeps): ToolHandler<"set_ui_filters"> {
   return async (sub, input) => {
     const { apply, ...rest } = input;
@@ -128,14 +150,10 @@ function createAppHandlers(deps: ToolDeps): Pick<
   };
 }
 
-function createModelHandlers(deps: ToolDeps): Pick<
-  ToolHandlers,
-  "open_sales_console" | "get_ui_status" | "get_ui_state" | "save_snapshot"
-> {
+function createModelHandlers(deps: ToolDeps): Pick<ToolHandlers, "open_sales_console" | "get_ui_status" | "save_snapshot"> {
   return {
     open_sales_console: (sub, input) => deps.coordinator.open(sub, { open_id: input.open_id }, deps.env.openWaitMs),
     get_ui_status: (sub, input) => deps.coordinator.status(sub, input.wait_ms ?? 0),
-    get_ui_state: async (sub, input) => deps.store.query(sub, input, deps.coordinator.activeViewId(sub)),
     save_snapshot: async (sub, input) => deps.store.saveSnapshot(sub, input, deps.coordinator.activeViewId(sub)),
   };
 }
@@ -147,5 +165,7 @@ export function createHandlers(deps: ToolDeps, api: ApiClient): ToolHandlers {
     query_sales_data: createQueryHandler(deps, api),
     set_ui_filters: createSetFiltersHandler(deps),
     get_asset_fetch_log: createAssetLogHandler(api),
+    get_ui_state: createUiStateHandler(deps, api),
+    get_uploaded_file: createUploadedFileHandler(api),
   };
 }

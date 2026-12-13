@@ -16,6 +16,8 @@ import {
   type UiMode,
 } from "@poc/shared/browser";
 
+import { buildAttachContent, type MessageBlock, type MessageCaps } from "./attach";
+
 export interface ToolResult {
   isError?: boolean | undefined;
   content?: Array<{ type: string; text?: string | undefined }> | undefined;
@@ -25,12 +27,22 @@ export interface ToolResult {
 /** The slice of the ext-apps `App` the relay uses. The real App satisfies it. */
 export interface AppPort {
   callServerTool(params: { name: string; arguments?: Record<string, unknown> }): Promise<ToolResult>;
-  sendMessage(params: { role: "user"; content: Array<{ type: "text"; text: string }> }): Promise<unknown>;
+  sendMessage(params: { role: "user"; content: MessageBlock[] }): Promise<unknown>;
   updateModelContext(params: {
     content?: Array<{ type: "text"; text: string }>;
     structuredContent?: Record<string, unknown>;
   }): Promise<unknown>;
   openLink(params: { url: string }): Promise<unknown>;
+  /** Host capabilities from the `ui/initialize` handshake; undefined before connect. */
+  getHostCapabilities(): HostCaps | undefined;
+  getHostVersion?(): unknown;
+}
+
+/** The parts of the host capabilities the shell reads and logs. */
+export interface HostCaps {
+  message?: MessageCaps | undefined;
+  updateModelContext?: object | undefined;
+  sandbox?: unknown;
 }
 
 export interface ShellStatus {
@@ -84,6 +96,13 @@ interface PendingViewCall {
   tool: string;
   timer: Ready;
   resolve(outcome: ViewCallOutcome): void;
+}
+
+interface HostReport {
+  message: string[];
+  updateModelContext: string[];
+  sandbox?: unknown;
+  version?: unknown;
 }
 
 type WebPayload<T extends BridgeType> = BridgePayload<T>;
@@ -185,6 +204,7 @@ export class BridgeRelay {
       status: "pending",
       stage: "shell_ready",
       ancestorOrigins: this.options.ancestorOrigins ? [...this.options.ancestorOrigins] : undefined,
+      host: this.hostReport(),
     });
     const timeoutMs = this.options.helloTimeoutMs ?? 8000;
     this.watchdog = setTimeout(() => this.onWatchdog(), timeoutMs);
@@ -210,6 +230,8 @@ export class BridgeRelay {
         return this.guard(this.onTool(message.payload, message.id));
       case "ui:openLink":
         return this.guard(this.onOpenLink(message.payload));
+      case "ui:attach":
+        return this.guard(this.onAttach(message.payload));
       case "cmd:ack":
         return this.guard(this.onAck(message.payload));
       case "view:result":
@@ -334,15 +356,29 @@ export class BridgeRelay {
     stage: string;
     reason?: string;
     ancestorOrigins?: string[] | undefined;
+    host?: HostReport | undefined;
   }): Promise<void> {
     const args: Record<string, unknown> = { viewId: this.options.viewId, ...input };
     if (this.openId !== undefined) args.open_id = this.openId;
     if (input.ancestorOrigins === undefined || input.ancestorOrigins.length === 0) delete args.ancestorOrigins;
+    if (input.host === undefined) delete args.host;
     try {
       await this.callTool("report_ui_ready", args);
     } catch (error) {
       this.noteError(error);
     }
+  }
+
+  /** E9: which content modalities the host accepts. Undefined when the host reported nothing. */
+  private hostReport(): HostReport | undefined {
+    const caps = this.deps.app.getHostCapabilities();
+    if (!caps) return undefined;
+    return {
+      message: Object.keys(caps.message ?? {}),
+      updateModelContext: Object.keys(caps.updateModelContext ?? {}),
+      sandbox: caps.sandbox,
+      version: this.deps.app.getHostVersion?.(),
+    };
   }
 
   private fail(stage: string, reason: string): void {
@@ -465,6 +501,11 @@ export class BridgeRelay {
 
   private async onPrompt(payload: WebPayload<"ui:prompt">): Promise<void> {
     await this.deps.app.sendMessage({ role: "user", content: [{ type: "text", text: payload.text }] });
+  }
+
+  private async onAttach(payload: WebPayload<"ui:attach">): Promise<void> {
+    const caps = this.deps.app.getHostCapabilities()?.message;
+    await this.deps.app.sendMessage({ role: "user", content: buildAttachContent(caps, payload) });
   }
 
   private async onTool(payload: WebPayload<"ui:tool">, requestId: string | undefined): Promise<void> {

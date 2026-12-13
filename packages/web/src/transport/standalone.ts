@@ -15,6 +15,7 @@ export function createStandaloneTransport(auth: PkceAuth = getDefaultPkce()): Tr
     ready() {},
     failed() {},
     prompt() {},
+    attach() {},
     async callTool(name) {
       throw new Error(`tool ${name} unavailable in standalone mode`);
     },

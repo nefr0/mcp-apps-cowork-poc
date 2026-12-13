@@ -12,6 +12,7 @@ import type {
   UiCommand,
   UiStatus,
 } from "./schemas";
+import type { BridgePayload } from "./bridge";
 import type { Env, Jwk } from "./env";
 
 export type UiStateRecord = Record<string, unknown>;
@@ -110,4 +111,6 @@ export interface Transport {
   prompt(text: string): void;
   callTool(name: string, args: Record<string, unknown>): Promise<unknown>;
   openLink(url: string): void;
+  /** Asks the host to attach an uploaded file to the user's next message. */
+  attach(payload: BridgePayload<"ui:attach">): void;
 }

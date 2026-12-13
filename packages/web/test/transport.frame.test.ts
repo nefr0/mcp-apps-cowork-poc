@@ -150,6 +150,15 @@ describe("frame transport", () => {
     transport.close();
   });
 
+  it("relays ui:attach with the payload unchanged", async () => {
+    const { posted, transport } = await setup();
+    const payload = { id: "up-1", name: "a.csv", mime: "text/csv", note: "I uploaded a.csv", excerpt: "a,b" };
+    transport.attach(payload);
+    const sent = posted.find((entry) => entry.data.type === "ui:attach");
+    expect(sent?.data.payload).toEqual(payload);
+    transport.close();
+  });
+
   it("link login fallback after 10 s without token", async () => {
     const parent = fakeParent();
     const { createPostMessageChannel } = await import("../src/transport/frame");
