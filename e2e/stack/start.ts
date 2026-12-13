@@ -3,17 +3,17 @@ import { mkdtempSync, openSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_PORTS, type Service } from "@poc/shared";
-import { AUTH_URL, DEMO_PASSWORD, MCP_URL, WEB_URL } from "./urls.js";
+import type { Service } from "@poc/shared";
+import { AUTH_URL, DEMO_PASSWORD, E2E_PORTS, MCP_URL, WEB_URL } from "./urls.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const HEALTH_TIMEOUT_MS = 60_000;
 const HEALTH_INTERVAL_MS = 250;
 
 const PACKAGES: Record<Service, { workspace: string; port: number }> = {
-  auth: { workspace: "@poc/auth", port: DEFAULT_PORTS.auth },
-  web: { workspace: "@poc/api", port: DEFAULT_PORTS.web },
-  mcp: { workspace: "@poc/mcp-server", port: DEFAULT_PORTS.mcp },
+  auth: { workspace: "@poc/auth", port: E2E_PORTS.auth },
+  web: { workspace: "@poc/api", port: E2E_PORTS.web },
+  mcp: { workspace: "@poc/mcp-server", port: E2E_PORTS.mcp },
 };
 
 function buildArtifacts(): void {
