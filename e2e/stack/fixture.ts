@@ -18,6 +18,8 @@ export interface OpenOptions {
 export interface HostApi {
   openApp(toolName: string, args: Record<string, unknown>, opts?: OpenOptions): Promise<ToolResult>;
   callTool(name: string, args: Record<string, unknown>): Promise<ToolResult>;
+  listViewTools(): Promise<Array<{ name: string }>>;
+  callViewTool(name: string, args: Record<string, unknown>): Promise<ToolResult>;
   modelContext(): Promise<unknown>;
   messages(): Promise<unknown[]>;
   openedLinks(): Promise<string[]>;
@@ -28,6 +30,8 @@ export interface HostApi {
 export interface Host {
   openApp: HostApi["openApp"];
   callTool: HostApi["callTool"];
+  listViewTools: HostApi["listViewTools"];
+  callViewTool: HostApi["callViewTool"];
   modelContext: HostApi["modelContext"];
   messages: HostApi["messages"];
   openedLinks: HostApi["openedLinks"];
@@ -71,6 +75,8 @@ function bindHost(page: Page): Host {
     page,
     openApp: (toolName, args, opts) => call("openApp", toolName, args, opts),
     callTool: (name, args) => call("callTool", name, args),
+    listViewTools: () => call("listViewTools"),
+    callViewTool: (name, args) => call("callViewTool", name, args),
     modelContext: () => call("modelContext"),
     messages: () => call("messages"),
     openedLinks: () => call("openedLinks"),

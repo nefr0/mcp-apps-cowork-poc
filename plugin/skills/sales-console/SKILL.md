@@ -23,6 +23,17 @@ Tools come from the `sales-console` MCP connector.
 5. `save_snapshot`: store the current view with a `label`.
 6. `get_asset_fetch_log`: show per-chunk network vs cache hits, when the user asks about loading or caching.
 
+## View tools
+
+When the tool list also shows `view_navigate`, `view_set_filters`, `view_get_state` and `view_click_action`, they act on the screen the user is looking at right now. Prefer them over the server tools:
+
+- `view_navigate`: `tab` is `dashboard`, `orders`, `analytics` or `settings`.
+- `view_set_filters`: same fields as `set_ui_filters`. Use instead of `set_ui_filters`.
+- `view_get_state`: live tab, applied filters, unapplied draft, KPIs, first rows. `detail` is `summary` (default choice) or `raw`. Use for "what is on screen"; `get_ui_state` is history.
+- `view_click_action`: `action` is `save_snapshot` (optional `label`) or `server_recalc`.
+
+If a view tool returns `view_not_ready` or a `timeout` error, the action may have happened. Check with `view_get_state` before retrying. If the `view_*` tools are not listed, use `set_ui_filters` and `get_ui_state`.
+
 ## Rules
 
 - Never request full raw datasets. Prefer `summary` and `calculated` results.

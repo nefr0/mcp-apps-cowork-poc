@@ -13,7 +13,7 @@ Status: design contract. Docs describe the intended behavior. Code lands in the 
 | 3 | Bundle caching: does the host or browser cache the website chunks between opens? | 6+ hashed chunks, immutable cache headers, asset log on the server, resource timing from the page. |
 | 4 | Sign-in inside MCP Apps in Cowork: can a user sign in to the embedded site? | Token handoff (primary), link login in the default browser (fallback), in-frame redirect (experiment only). |
 
-Also tested: `frameDomains` iframe vs inline mode, CIMD vs DCR client registration, model-driven UI commands (`set_ui_filters`). Results go in [docs/experiments.md](docs/experiments.md).
+Also tested: `frameDomains` iframe vs inline mode, CIMD vs DCR client registration, model-driven UI commands (`set_ui_filters`). The view also registers its own tools (`view_navigate`, `view_set_filters`, `view_get_state`, `view_click_action`) that the host lists and calls over the app bridge; see [docs/architecture.md](docs/architecture.md#view-tools). Results go in [docs/experiments.md](docs/experiments.md).
 
 ## Architecture
 

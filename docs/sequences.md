@@ -139,6 +139,24 @@ sequenceDiagram
   Note over MCP,Model: no active view returns no_active_view. No ack in time returns timeout
 ```
 
+## 4b. Model command: view tools
+
+```mermaid
+sequenceDiagram
+  participant Host
+  participant Shell
+  participant Web
+  Host->>Shell: tools/list
+  Shell-->>Host: view_navigate, view_set_filters, view_get_state, view_click_action
+  Host->>Shell: tools/call view_set_filters {region, apply}
+  Shell->>Web: view:call {tool, args} (id)
+  Web->>Web: apply filters, refetch
+  Web->>Shell: view:result {ok, result} (same id)
+  Shell->>Shell: update filters, schedule model context
+  Shell-->>Host: CallToolResult (JSON text + structuredContent)
+  Note over Shell,Host: site not ready in 10 s returns view_not_ready. No result in 30 s returns isError timeout
+```
+
 ## 5. Buttons
 
 ```mermaid

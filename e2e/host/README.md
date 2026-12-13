@@ -14,6 +14,7 @@ A small stand-in for Claude's MCP Apps host, used by the Playwright specs.
 - Browser side (`window.hostApi` on the host page):
   - `openApp(toolName, args, { blockFrames? })` starts the tool call without waiting, renders the app in a sandboxed iframe (`allow-scripts allow-same-origin allow-forms`), connects an AppBridge, sends the tool input, then the tool result when the call finishes. Resolves to the tool result. `blockFrames: true` forces `frame-src 'none'`.
   - `callTool(name, args)` makes a model-style tool call.
+  - `listViewTools()` sends `tools/list` to the open app through its AppBridge and returns the tools the app registered. `callViewTool(name, args)` sends `tools/call` the same way. Both use the most recently opened app and throw if none is open.
   - `modelContext()`, `messages()`, `openedLinks()`, `toolCallsFromApp()` return what the app sent.
 - App iframes carry `data-testid="app-frame"`; the page sets `body[data-host-ready=true]` once `hostApi` exists.
 
