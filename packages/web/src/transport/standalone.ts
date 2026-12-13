@@ -11,6 +11,7 @@ export function createStandaloneTransport(auth: PkceAuth = getDefaultPkce()): Tr
     getToken: () => auth.getToken(),
     emit() {},
     onCommand: () => () => {},
+    onViewCall: () => () => {},
     ready() {},
     failed() {},
     prompt() {},

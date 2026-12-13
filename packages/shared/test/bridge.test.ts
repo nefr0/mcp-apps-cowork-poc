@@ -32,4 +32,14 @@ describe("bridge", () => {
     const cmd = makeEnvelope("cmd", { id: "c1", kind: "set_filters", filters: { region: "emea" } });
     expect(parseEnvelope(cmd, WEB, WEB)?.type).toBe("cmd");
   });
+
+  it("round-trips view:call and view:result with their id", () => {
+    const call = makeEnvelope("view:call", { tool: "view_navigate", args: { tab: "orders" } }, "v1");
+    expect(parseEnvelope(JSON.parse(JSON.stringify(call)), WEB, WEB)).toEqual(call);
+    const result = makeEnvelope("view:result", { ok: true, result: { route: "/orders" } }, "v1");
+    expect(parseEnvelope(JSON.parse(JSON.stringify(result)), WEB, WEB)).toEqual(result);
+    const failure = makeEnvelope("view:result", { ok: false, error: "nope" }, "v1");
+    expect(parseEnvelope(failure, WEB, WEB)?.type).toBe("view:result");
+    expect(parseEnvelope({ poc: "bridge", ver: 1, type: "view:call", payload: { tool: 1 } }, WEB, WEB)).toBeNull();
+  });
 });

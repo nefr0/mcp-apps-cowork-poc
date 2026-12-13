@@ -112,6 +112,33 @@ describe("frame transport", () => {
     transport.close();
   });
 
+  it("answers view:call through the handler with view:result", async () => {
+    const { posted, transport } = await setup();
+    transport.onViewCall(async (tool, args) => {
+      if (tool !== "view_navigate") throw new Error(`unknown view tool: ${tool}`);
+      return { route: `/${String(args.tab)}` };
+    });
+    deliver(makeEnvelope("view:call", { tool: "view_navigate", args: { tab: "orders" } }, "v1"));
+    deliver(makeEnvelope("view:call", { tool: "view_bogus", args: {} }, "v2"));
+    await vi.advanceTimersByTimeAsync(0);
+    const results = posted.filter((entry) => entry.data.type === "view:result").map((entry) => entry.data);
+    expect(results[0]).toMatchObject({ id: "v1", payload: { ok: true, result: { route: "/orders" } } });
+    expect(results[1]).toMatchObject({ id: "v2", payload: { ok: false, error: "unknown view tool: view_bogus" } });
+    transport.close();
+  });
+
+  it("queues view:call until a handler is set", async () => {
+    const { posted, transport } = await setup();
+    deliver(makeEnvelope("view:call", { tool: "view_get_state", args: { detail: "summary" } }, "v9"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(types(posted)).not.toContain("view:result");
+    transport.onViewCall(async () => ({ route: "/" }));
+    await vi.advanceTimersByTimeAsync(0);
+    const result = posted.find((entry) => entry.data.type === "view:result")!.data;
+    expect(result).toMatchObject({ id: "v9", payload: { ok: true, result: { route: "/" } } });
+    transport.close();
+  });
+
   it("relays emit, ready, failed, prompt, openLink", async () => {
     const { posted, transport } = await setup();
     transport.emit({ kind: "fetch", summary: "orders" });

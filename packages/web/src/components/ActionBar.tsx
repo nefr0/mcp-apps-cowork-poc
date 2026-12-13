@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTransport } from "../context/transport";
 import { useView } from "../context/view";
-import { summarizeAction } from "../data/actions";
+import { saveSnapshot, serverRecalc, summarizeAction } from "../data/actions";
 import { useStats } from "../data/api";
 import { describeFilters, formatInteger, formatMoney } from "../data/format";
 import { Icon } from "./Icons";
@@ -46,18 +46,15 @@ export function ActionBar() {
   }
 
   function save() {
-    const name = label.trim() || `Snapshot ${new Date().toISOString().slice(0, 16).replace("T", " ")}`;
     void run(async () => {
-      const saved = await transport.callTool("save_snapshot", { label: name });
-      transport.emit({ kind: "action", summary: summarizeAction("save_snapshot", { label: name }) });
+      const { name, saved } = await saveSnapshot(transport, label);
       setResult({ title: `Snapshot "${name}"`, body: formatResult(saved) });
     });
   }
 
   function recalc() {
     void run(async () => {
-      const calculated = await transport.callTool("query_sales_data", { view: "calculated", use_ui_filters: true });
-      transport.emit({ kind: "action", summary: summarizeAction("server_recalculation", { filters: applied }) });
+      const calculated = await serverRecalc(transport, applied);
       setResult({ title: "Server recalculation", body: formatResult(calculated) });
     });
   }

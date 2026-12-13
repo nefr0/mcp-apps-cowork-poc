@@ -25,6 +25,12 @@ export const BRIDGE_PAYLOADS = {
     result: z.unknown().optional(),
     error: z.string().optional(),
   }),
+  "view:call": z.object({ tool: z.string(), args: z.record(z.string(), z.unknown()) }),
+  "view:result": z.object({
+    ok: z.boolean(),
+    result: z.record(z.string(), z.unknown()).optional(),
+    error: z.string().optional(),
+  }),
 } as const;
 
 export type BridgeType = keyof typeof BRIDGE_PAYLOADS;
@@ -40,9 +46,10 @@ export const WEB_TO_SHELL_TYPES = [
   "ui:tool",
   "ui:openLink",
   "cmd:ack",
+  "view:result",
 ] as const satisfies readonly BridgeType[];
 
-export const SHELL_TO_WEB_TYPES = ["init", "token", "cmd", "tool:result"] as const satisfies readonly BridgeType[];
+export const SHELL_TO_WEB_TYPES = ["init", "token", "cmd", "tool:result", "view:call"] as const satisfies readonly BridgeType[];
 
 function messageSchema<T extends BridgeType>(type: T) {
   return z.object({
@@ -68,6 +75,8 @@ export const BridgeMessage = z.discriminatedUnion("type", [
   messageSchema("token"),
   messageSchema("cmd"),
   messageSchema("tool:result"),
+  messageSchema("view:call"),
+  messageSchema("view:result"),
 ]);
 export type BridgeMessage = z.infer<typeof BridgeMessage>;
 
