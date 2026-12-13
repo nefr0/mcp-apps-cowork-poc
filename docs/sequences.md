@@ -4,7 +4,7 @@ Participants: Model (Claude), Host (Claude app), Shell (`mcp-shell`, sandboxed `
 
 ## 1. Open the console
 
-`open_sales_console` blocks until the view confirms, fails, or `OPEN_WAIT_MS` (default 20000) runs out. The store always records readiness, even after a timeout.
+`open_sales_console` blocks until the view confirms, fails, or `OPEN_WAIT_MS` (default 1500) runs out. The store always records readiness, even after a timeout.
 
 Stages: `shell_ready`, `site_loaded`, `authed`, `data_ready`.
 

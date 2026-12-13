@@ -63,7 +63,7 @@ describe("loadEnv", () => {
     const env = loadEnv("web", { OPEN_WAIT_MS: "5000", ALLOW_INFRAME_LOGIN: "true" });
     expect(env.openWaitMs).toBe(5000);
     expect(env.allowInframeLogin).toBe(true);
-    expect(loadEnv("web", {}).openWaitMs).toBe(20000);
+    expect(loadEnv("web", {}).openWaitMs).toBe(1500);
     expect(() => loadEnv("web", { OPEN_WAIT_MS: "abc" })).toThrow(/OPEN_WAIT_MS/);
   });
 });

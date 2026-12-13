@@ -12,7 +12,7 @@ Tools come from the `sales-console` MCP connector.
 1. `open_sales_console` first. Check `status`:
    - `ready`: console is up. Continue.
    - `failed`: read `reason` and `stage`; report to the user. Do not retry in a loop.
-   - `unconfirmed`: call `get_ui_status` (optional `wait_ms` up to 25000) until `status` is `ready` or `failed`.
+   - `unconfirmed`: normal in Claude. The view renders only after this result returns. Call `get_ui_status` with `wait_ms` 15000 to confirm `ready` or `failed`; repeat once if it is still `unconfirmed`.
 2. `get_ui_state`: read what the user and backend see.
    - `source`: `backend`, `user`, or `both`.
    - `detail`: `summary` (default choice) or `raw`.

@@ -37,6 +37,8 @@ export type EnvSource = Record<string, string | undefined>;
 export const DEFAULT_PORTS: Record<Service, number> = { web: 8811, mcp: 8812, auth: 8813 };
 export const UI_DOMAIN_SUFFIX = ".claudemcpcontent.com";
 const DEV_DEMO_PASSWORD = "demo";
+/** Claude renders the view only after open_sales_console returns, so a long wait is pure delay (docs/experiments.md E1). */
+export const DEFAULT_OPEN_WAIT_MS = 1500;
 
 /** First 32 hex of sha256(full connector URL) + `.claudemcpcontent.com`. */
 export function computeUiDomain(mcpUrl: string): string {
@@ -159,7 +161,7 @@ export function loadEnv(service: Service, source: EnvSource = process.env): Env 
     ...secrets,
     frameAncestors: reader.optional("FRAME_ANCESTORS") ?? `https://claude.ai https://${uiDomain}`,
     uiDomain,
-    openWaitMs: parseInteger("OPEN_WAIT_MS", reader.optional("OPEN_WAIT_MS"), 20000),
+    openWaitMs: parseInteger("OPEN_WAIT_MS", reader.optional("OPEN_WAIT_MS"), DEFAULT_OPEN_WAIT_MS),
     allowInframeLogin: reader.optional("ALLOW_INFRAME_LOGIN") === "true",
     logDir: reader.optional("LOG_DIR") ?? "./logs",
   };
