@@ -65,9 +65,51 @@ describe("createStateStore", () => {
     expect(store.currentFilters(SUB)).toEqual({ region: "na" });
     store.sync(SUB, sync("v2", [], { filters: { category: "software", status: "paid" } }));
     expect(store.currentFilters(SUB)).toEqual({ category: "software", status: "paid" });
-    expect(store.query(SUB, { source: "both", detail: "summary" }).snapshot).toEqual({
-      filters: { category: "software", status: "paid" },
+    expect(store.query(SUB, { source: "both", detail: "summary" }).snapshot).toMatchObject({
+      view_id: "v2",
+      applied_filters: { category: "software", status: "paid" },
     });
+  });
+
+  it("does not leak filters, snapshot or events from an earlier view into the active one", () => {
+    const store = createStateStore();
+    const naEvent = event("action", 1, { summary: 'action {"action":"filters_applied","filters":{"region":"na"}}' });
+    store.sync(SUB, sync("old", [naEvent, event("fetch", 2)], { filters: { region: "na" }, calc: "calc old" }));
+    store.sync(SUB, sync("fresh", [], { filters: {} }));
+    const result = store.query(SUB, { source: "both", detail: "summary" }, "fresh");
+    expect(result.filters).toEqual({});
+    expect(result.user).toEqual([]);
+    expect(result.backend).toEqual([]);
+    expect(result.snapshot).toMatchObject({ view_id: "fresh", applied_filters: {} });
+    expect(result.snapshot).not.toHaveProperty("calc");
+    store.sync(SUB, sync("old", [event("action", 3)], { filters: { region: "na" } }));
+    expect(store.currentFilters(SUB, "fresh")).toEqual({});
+  });
+
+  it("treats an active view with no sync yet as empty, not as the previous view", () => {
+    const store = createStateStore();
+    store.sync(SUB, sync("old", [event("fetch", 1)], { filters: { region: "na" } }));
+    const result = store.query(SUB, { source: "both", detail: "summary" }, "just-opened");
+    expect(result).toEqual({ status: "ok", filters: {}, backend: [], user: [] });
+    expect(store.currentFilters(SUB, "just-opened")).toEqual({});
+  });
+
+  it("reports the filters the view last applied, labelled apart from the draft", () => {
+    const store = createStateStore();
+    const applied = event("action", 5, { summary: 'action {"action":"filters_applied","filters":{"region":"emea"}}' });
+    store.sync(SUB, sync("v1", [applied], { filters: { region: "na" }, draft_filters: { region: "apac" } }));
+    const result = store.query(SUB, { source: "user", detail: "summary" }, "v1");
+    expect(result.filters).toEqual({ region: "emea" });
+    expect(result.snapshot).toMatchObject({ applied_filters: { region: "emea" }, draft_filters: { region: "apac" } });
+    expect(result.snapshot).not.toHaveProperty("filters");
+  });
+
+  it("says when the draft is not reported", () => {
+    const store = createStateStore();
+    store.sync(SUB, sync("v1", [], { filters: { region: "na" } }));
+    const snapshot = store.query(SUB, { source: "both", detail: "summary" }).snapshot;
+    expect(snapshot).toHaveProperty("draft_note");
+    expect(snapshot).not.toHaveProperty("draft_filters");
   });
 
   it("returns no filters for a snapshot without valid filters", () => {

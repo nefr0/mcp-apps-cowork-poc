@@ -57,7 +57,7 @@ async function queryCalculated(api: ApiClient, sub: string, input: QueryInput, f
 function createQueryHandler(deps: ToolDeps, api: ApiClient): ToolHandler<"query_sales_data"> {
   return async (sub, input) => {
     const filters = input.use_ui_filters
-      ? mergeFilters(deps.store.currentFilters(sub), input.filters)
+      ? mergeFilters(deps.store.currentFilters(sub, deps.coordinator.activeViewId(sub)), input.filters)
       : mergeFilters({}, input.filters);
     return input.view === "raw" ? queryRaw(api, sub, input, filters) : queryCalculated(api, sub, input, filters);
   };
@@ -135,8 +135,8 @@ function createModelHandlers(deps: ToolDeps): Pick<
   return {
     open_sales_console: (sub, input) => deps.coordinator.open(sub, { open_id: input.open_id }, deps.env.openWaitMs),
     get_ui_status: (sub, input) => deps.coordinator.status(sub, input.wait_ms ?? 0),
-    get_ui_state: async (sub, input) => deps.store.query(sub, input),
-    save_snapshot: async (sub, input) => deps.store.saveSnapshot(sub, input),
+    get_ui_state: async (sub, input) => deps.store.query(sub, input, deps.coordinator.activeViewId(sub)),
+    save_snapshot: async (sub, input) => deps.store.saveSnapshot(sub, input, deps.coordinator.activeViewId(sub)),
   };
 }
 

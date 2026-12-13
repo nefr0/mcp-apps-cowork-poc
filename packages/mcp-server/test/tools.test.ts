@@ -151,6 +151,28 @@ describe("registerTools", () => {
     expect(result.structuredContent).toMatchObject({ status: "ok", filters: { region: "emea", category: "hardware" } });
   });
 
+  it("reads UI state and filters for the coordinator's active view only", async () => {
+    const deps = fakeDeps();
+    (deps.coordinator.activeViewId as ReturnType<typeof vi.fn>).mockReturnValue("active-view");
+    const client = await connect(deps);
+    await client.callTool({ name: "get_ui_state", arguments: { source: "both", detail: "summary" } });
+    expect(deps.store.query).toHaveBeenCalledWith("user-1", expect.objectContaining({ source: "both" }), "active-view");
+    await client.callTool({ name: "query_sales_data", arguments: { view: "calculated", use_ui_filters: true } });
+    expect(deps.store.currentFilters).toHaveBeenCalledWith("user-1", "active-view");
+    await client.callTool({ name: "save_snapshot", arguments: { label: "x" } });
+    expect(deps.store.saveSnapshot).toHaveBeenCalledWith("user-1", { label: "x" }, "active-view");
+  });
+
+  it("tells the model an unconfirmed open renders after the result", async () => {
+    const deps = fakeDeps();
+    (deps.coordinator.open as ReturnType<typeof vi.fn>).mockResolvedValue({ status: "unconfirmed", stage: "pending", viewId: "", waited_ms: 1500 });
+    const client = await connect(deps);
+    const text = textOf(await client.callTool({ name: "open_sales_console", arguments: {} }));
+    expect(text).toContain("The view renders after this result. Call get_ui_status with wait_ms 15000 to confirm ready/failed.");
+    const ready = textOf(await connect(fakeDeps()).then((other) => other.callTool({ name: "open_sales_console", arguments: {} })));
+    expect(ready).not.toContain("renders after");
+  });
+
   it("ignores store filters and uses /api/stats when calculated without use_ui_filters", async () => {
     const calls: ApiCall[] = [];
     const client = await connect(fakeDeps(), calls);
