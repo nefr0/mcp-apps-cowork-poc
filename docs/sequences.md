@@ -92,8 +92,10 @@ sequenceDiagram
   Web->>Web: fetch, calc or action finishes
   Web->>Web: summarize(kind, data)
   Web->>Shell: state:event {kind, summary}
+  Note over Web,Shell: action summaries carry filters (applied) and draft
+  Shell->>Shell: track applied and draft filters
   Shell->>Shell: batch events
-  Shell->>MCP: sync_ui_state {viewId, snapshot, events[]}
+  Shell->>MCP: sync_ui_state {viewId, snapshot {applied_filters, draft_filters, ...}, events[]}
   MCP->>MCP: store (ring of 200 events)
   Shell->>Host: updateModelContext (snapshot <= 1.5 KB, debounced 800 ms)
   Note over Host: each call overwrites the last one

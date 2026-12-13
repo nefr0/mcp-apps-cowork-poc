@@ -9,17 +9,19 @@ Tools come from the `sales-console` MCP connector.
 
 ## Tool order
 
+Opening is always two steps: `open_sales_console`, then `get_ui_status` when it did not return `ready`. After that, prefer the `view_*` tools (see View tools) for what is on screen and for filters; the server tools below are the fallback and the way to fetch data.
+
 1. `open_sales_console` first. Check `status`:
    - `ready`: console is up. Continue.
    - `failed`: read `reason` and `stage`; report to the user. Do not retry in a loop.
    - `unconfirmed`: normal in Claude. The view renders only after this result returns. Call `get_ui_status` with `wait_ms` 15000 to confirm `ready` or `failed`; repeat once if it is still `unconfirmed`.
-2. `get_ui_state`: read what the user and backend see.
+2. `get_ui_state`: read recorded history of what the user and backend did (not the live screen). `snapshot.applied_filters` are the filters in effect; `snapshot.draft_filters` are edits the user has not applied.
    - `source`: `backend`, `user`, or `both`.
    - `detail`: `summary` (default choice) or `raw`.
 3. `query_sales_data`: fetch data for analysis.
    - `view`: `raw` or `calculated`.
    - Use `metric` and `group_by` with `calculated` instead of pulling rows.
-4. `set_ui_filters`: change region, category, status, or date range. Filters apply right away; with `apply: true` the view also runs the scenario (matched orders, revenue, projected revenue).
+4. `set_ui_filters`: fallback when no `view_*` tools are listed. Change region, category, status, or date range. Filters apply right away; with `apply: true` the view also runs the scenario (matched orders, revenue, projected revenue).
 5. `save_snapshot`: store the current view with a `label`.
 6. `get_asset_fetch_log`: show per-chunk network vs cache hits, when the user asks about loading or caching.
 
@@ -28,7 +30,7 @@ Tools come from the `sales-console` MCP connector.
 When the tool list also shows `view_navigate`, `view_set_filters`, `view_get_state` and `view_click_action`, they act on the screen the user is looking at right now. Prefer them over the server tools:
 
 - `view_navigate`: `tab` is `dashboard`, `orders`, `analytics` or `settings`.
-- `view_set_filters`: same fields as `set_ui_filters`. Use instead of `set_ui_filters`.
+- `view_set_filters`: same fields as `set_ui_filters`. Use instead of `set_ui_filters`; `apply: true` also runs the scenario.
 - `view_get_state`: live tab, applied filters, unapplied draft, KPIs, first rows. `detail` is `summary` (default choice) or `raw`. Use for "what is on screen"; `get_ui_state` is history.
 - `view_click_action`: `action` is `save_snapshot` (optional `label`) or `server_recalc`.
 

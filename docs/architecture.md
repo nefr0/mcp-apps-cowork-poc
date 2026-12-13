@@ -56,6 +56,12 @@ Open stages, in order: `shell_ready`, `site_loaded`, `authed`, `data_ready`.
 
 App-only tools use `_meta.ui.visibility: ["app"]`. Spec: a host MUST NOT list tools without `"model"` in the agent tool list, and MUST reject app `tools/call` for tools without `"app"`.
 
+## Entry points
+
+- Model: `open_sales_console` declares `_meta.ui.resourceUri`, so the host renders the shell when the tool returns. Then `get_ui_status` confirms readiness if open returned `unconfirmed`.
+- Cowork: the plugin command `/sales-console-poc:open-console` calls `open_sales_console` with no questions and follows up with `get_ui_status`.
+- claude.ai web: the sales console tile on the Artifacts page (global entry point from the same tool). Details and caveats in [plugin/README.md](../plugin/README.md).
+
 ## Shell resource
 
 The shell is a `ui://sales-console/shell.html` resource with MIME type `text/html;profile=mcp-app`. Its content item carries `_meta.ui`:
@@ -92,17 +98,17 @@ Envelope: `{poc: "bridge", ver: 1, type, id?, payload}`. Both sides check the ex
 | web to shell | `ready` | `{stage}` |
 | web to shell | `failed` | `{stage, reason}` |
 | web to shell | `token:request` | - |
-| web to shell | `state:event` | `{kind: "fetch"\|"calc"\|"action", summary}` |
+| web to shell | `state:event` | `{kind: "fetch"\|"calc"\|"action", summary}`. Action summaries carry `filters` (what the user applied) and `draft` (unapplied edits) in their JSON body: `filters_applied`, `filters_reset` and `command_*` set both, `filters_draft` only `draft`. The shell tracks them for the snapshot |
 | web to shell | `ui:prompt` | `{text}` |
 | web to shell | `ui:tool` | `{name, args}` |
 | web to shell | `ui:openLink` | `{url}` |
 | web to shell | `cmd:ack` | command result |
+| web to shell | `view:result` | `{ok, result?, error?}`, same `id` as the `view:call` |
 | shell to web | `init` | `{viewId, filters, mode}` |
 | shell to web | `token` | `{jwt, exp}` |
 | shell to web | `cmd` | `{id, kind: "set_filters"\|"apply", filters?}`. Both merge `filters` into the applied set; `apply` without filters promotes the user's draft, then posts the scenario |
 | shell to web | `tool:result` | result of a `ui:tool` call |
 | shell to web | `view:call` | `{tool, args}`, envelope `id` required. A view tool call from the host |
-| web to shell | `view:result` | `{ok, result?, error?}`, same `id` as the `view:call` |
 
 The shell holds the MCP Apps handlers (`ontoolinput` and others) and registers them before `connect()`, so no early notification is missed.
 
@@ -129,6 +135,7 @@ When the host lists the `view_*` tools, prefer them. Otherwise use the server to
 - Stats group lists (up to 12 entries: 4 regions, 12 months) are kept whole by `summarize()` and by the model-text cap; rows are cut first.
 - Month-on-month growth in the Calculations panel compares the last complete month with the one before it. The month in progress is excluded and named in the label.
 - Website fetch, calc and action results go through `summarize()`. The website emits `state:event`. The shell batches events into `sync_ui_state`.
+- The shell syncs a snapshot `{applied_filters, draft_filters, fetch?, calc?, action?}`. `applied_filters` and `draft_filters` follow the website: `init` and host commands first, then the `filters` and `draft` the website reports in action events, so they reflect what the user did in the UI, not only what `open_sales_console` was given. The store prefers the latest filters from an event and falls back to the snapshot's `applied_filters`.
 - The shell also calls `updateModelContext` with a full snapshot of at most 1.5 KB, debounced 800 ms. Each call overwrites the previous one. A 5000-row result still produces a summary under 1.5 KB.
 - The model reads detail on demand: `get_ui_state` reads the store. `query_sales_data` mints an API token for the user and calls `/api/orders` or `/api/stats` with the UI filters or explicit ones.
 - Spec has no way for the model to read UI state directly. The only view-to-model push is `ui/update-model-context` and `ui/message`.
