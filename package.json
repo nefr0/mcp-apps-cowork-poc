@@ -1,11 +1,14 @@
 {
   "name": "mcp-apps-cowork-poc",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "workspaces": [
+    "app/*",
+    "integration/*",
     "packages/*",
     "e2e"
   ],

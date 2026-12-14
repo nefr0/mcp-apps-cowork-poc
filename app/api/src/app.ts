@@ -14,7 +14,7 @@ export interface AppOptions {
   env: Env;
   /** Mounted at /api behind auth. */
   dataRouter: express.Router;
-  /** Built website. Defaults to packages/web/dist. */
+  /** Built website. Defaults to app/web/dist. */
   webDist?: string;
   /** Test hook: replaces remote JWKS lookups. */
   keyResolvers?: KeyResolvers;

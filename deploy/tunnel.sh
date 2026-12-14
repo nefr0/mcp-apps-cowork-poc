@@ -33,7 +33,12 @@ start() {
   TUNNEL_TOKEN="$(cat "$TOKEN_FILE")" setsid nohup "$CLOUDFLARED" tunnel --no-autoupdate run \
     >>"$LOG_FILE" 2>&1 </dev/null &
   echo $! >"$PID_FILE"
-  if ! waitfor -t 30 log "$LOG_FILE" 'Registered tunnel connection' >/dev/null; then
+  local tries
+  for tries in $(seq 1 30); do
+    grep -q 'Registered tunnel connection' "$LOG_FILE" 2>/dev/null && break
+    sleep 1
+  done
+  if ! grep -q 'Registered tunnel connection' "$LOG_FILE" 2>/dev/null; then
     echo "tunnel did not register; see $LOG_FILE" >&2
     exit 1
   fi
@@ -43,7 +48,12 @@ start() {
 stop() {
   if running; then
     kill "$(cat "$PID_FILE")" 2>/dev/null || true
-    waitfor -t 10 pid "$(cat "$PID_FILE")" >/dev/null || kill -9 "$(cat "$PID_FILE")" 2>/dev/null || true
+    local tries
+    for tries in $(seq 1 10); do
+      running || break
+      sleep 1
+    done
+    ! running || kill -9 "$(cat "$PID_FILE")" 2>/dev/null || true
     echo "cloudflared stopped"
   else
     echo "cloudflared not running"

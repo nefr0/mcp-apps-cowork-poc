@@ -1,5 +1,7 @@
 # @poc/shared
 
+Cross-cutting contract used by layers (a) and (b). See [Layers](../../docs/architecture.md#layers).
+
 Contract package. Consumed as TypeScript source, no build step. Two entries: `@poc/shared` (`src/index.ts`, everything, node only) and `@poc/shared/browser` (`src/browser.ts`, everything except `env.ts`, so browser bundles do not pull `node:crypto`). Web and mcp-shell import `@poc/shared/browser`.
 
 | module | content |

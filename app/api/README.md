@@ -1,5 +1,7 @@
 # @poc/api
 
+Layer (a), existing app. Integration touchpoints: frame-ancestors in `src/static.ts`, `src/cors.ts`, `src/link.ts`, `src/uploads.ts`, telemetry files, and trust of the MCP issuer in `src/middleware/auth.ts`. See [What your existing app must add](../../docs/architecture.md#what-your-existing-app-must-add).
+
 Sales data REST API for the MCP Apps PoC. It serves the web console and the MCP server's `ApiClient`.
 
 ## Files

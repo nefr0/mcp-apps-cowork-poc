@@ -1,27 +1,29 @@
 #!/usr/bin/env bash
 # Idempotent Cloudflare setup: named tunnel, ingress, proxied CNAMEs, token file.
-# Run: secret run CLOUDFLARE_GLOBAL_KEY,CLAUDE_SUNNY_EMAIL -- bash deploy/cloudflare-setup.sh
+# Run: ZONE_NAME=<your-domain> CF_ACCOUNT_EMAIL=<email> CLOUDFLARE_GLOBAL_KEY=<key> bash deploy/cloudflare-setup.sh
+# Optional: HOST_PREFIX (default mcpapps), TUNNEL_NAME, MCPAPPS_CONFIG_DIR.
 # Credentials come from env and are fed to curl through a config pipe, never argv.
 set -euo pipefail
 
 : "${CLOUDFLARE_GLOBAL_KEY:?CLOUDFLARE_GLOBAL_KEY missing}"
-: "${CLAUDE_SUNNY_EMAIL:?CLAUDE_SUNNY_EMAIL missing}"
+: "${CF_ACCOUNT_EMAIL:?CF_ACCOUNT_EMAIL missing}"
 
-ZONE_NAME="${ZONE_NAME:-nefro.dev}"
+: "${ZONE_NAME:?ZONE_NAME missing (the Cloudflare zone, e.g. <your-domain>)}"
+HOST_PREFIX="${HOST_PREFIX:-mcpapps}"
 TUNNEL_NAME="${TUNNEL_NAME:-mcpapps-poc}"
 TOKEN_DIR="${MCPAPPS_CONFIG_DIR:-$HOME/.config/mcpapps}"
 TOKEN_FILE="$TOKEN_DIR/tunnel-token"
 API="https://api.cloudflare.com/client/v4"
 
 # host:port pairs
-HOSTS=("mcpapps-web.$ZONE_NAME:8811" "mcpapps-mcp.$ZONE_NAME:8812" "mcpapps-auth.$ZONE_NAME:8813")
+HOSTS=("$HOST_PREFIX-web.$ZONE_NAME:8811" "$HOST_PREFIX-mcp.$ZONE_NAME:8812" "$HOST_PREFIX-auth.$ZONE_NAME:8813")
 
 # cf METHOD PATH [JSON_BODY]; prints response JSON, fails on success=false.
 cf() {
   local method="$1" path="$2" body="${3:-}" out
   local -a args=(-sS --max-time 30 -X "$method" -K - -H "Content-Type: application/json")
   [[ -n "$body" ]] && args+=(--data "$body")
-  out="$(printf 'header = "X-Auth-Email: %s"\nheader = "X-Auth-Key: %s"\n' "$CLAUDE_SUNNY_EMAIL" "$CLOUDFLARE_GLOBAL_KEY" | curl "${args[@]}" "$API$path")"
+  out="$(printf 'header = "X-Auth-Email: %s"\nheader = "X-Auth-Key: %s"\n' "$CF_ACCOUNT_EMAIL" "$CLOUDFLARE_GLOBAL_KEY" | curl "${args[@]}" "$API$path")"
   if [[ "$(jq -r '.success' <<<"$out")" != "true" ]]; then
     echo "cloudflare API failed: $method $path: $(jq -c '[.errors[]? | {code, message}]' <<<"$out")" >&2
     return 1

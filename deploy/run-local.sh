@@ -41,9 +41,17 @@ for entry in "${SERVICES[@]}"; do
   echo $! >"$LOG_DIR/$name.pid"
 done
 
+wait_port() {
+  local port="$1" deadline=$((SECONDS + $2))
+  until (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do
+    ((SECONDS < deadline)) || return 1
+    sleep 1
+  done
+}
+
 for entry in "${SERVICES[@]}"; do
   read -r name _ port <<<"$entry"
-  if ! waitfor -t 60 port "$port" 127.0.0.1 >/dev/null; then
+  if ! wait_port "$port" 60; then
     echo "$name not listening on $port; see $LOG_DIR/$name.log" >&2
     bash "$REPO/deploy/stop-local.sh" >/dev/null
     exit 1

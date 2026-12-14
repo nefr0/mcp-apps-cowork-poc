@@ -16,7 +16,7 @@ The API trusts both issuers. The MCP server trusts only the IdP.
 | Audience (`aud`) | Value | Checked by |
 | --- | --- | --- |
 | API | `PUBLIC_WEB_URL`, no trailing slash | `api` |
-| MCP | `PUBLIC_MCP_URL`, full URL including `/mcp`, byte-identical to the URL in the generated `plugin/.mcp.json` | `mcp-server` |
+| MCP | `PUBLIC_MCP_URL`, full URL including `/mcp`, byte-identical to the URL in the `.mcp.json` that `cowork-plugin/build.sh` generates | `mcp-server` |
 
 Claude sends `resource` equal to the MCP URL exactly as entered, so any difference (trailing slash, case) breaks the audience check.
 
@@ -55,6 +55,8 @@ Claude's order (MCP spec 2025-11-25 and 2026-07-28): pre-registered client, then
 | Claude picks it when | AS metadata has `client_id_metadata_document_supported: true` and `none` in `token_endpoint_auth_methods_supported` | `registration_endpoint` exists and CIMD is not usable |
 | POC setting | `features.clientIdMetadataDocument` on (needs ack and `allowFetch`) | On as fallback |
 | Risk | Experimental in `oidc-provider`. Whether Claude actually uses it here is an experiment | Needs `/register` to accept JSON |
+
+The consent page sets CSP `form-action 'self' https:`. Without `https:` the browser drops the redirect to `https://claude.ai/api/mcp/auth_callback` after the form post and sign-in dies silently.
 
 Other IdP rules that Claude requires: PKCE S256, `resource` parameter honored (JWT access tokens with `aud` from `resource`), token endpoint accepts `application/x-www-form-urlencoded`, redirect URI `https://claude.ai/api/mcp/auth_callback` allowed, refresh failure returns `invalid_grant`, refresh tokens rotate for public clients, discovery and token calls answer within 10 s. Only the first entry of `authorization_servers` is used.
 
