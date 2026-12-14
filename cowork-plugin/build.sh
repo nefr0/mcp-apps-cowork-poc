@@ -18,11 +18,11 @@ fi
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
-cp -R "$root/plugin/." "$stage/"
+cp -R "$root/cowork-plugin/plugin/." "$stage/"
 printf '{"mcpServers":{"sales-console":{"type":"http","url":"%s"}}}\n' "$PUBLIC_MCP_URL" > "$stage/.mcp.json"
 
-mkdir -p "$root/dist"
-zip_path="$root/dist/sales-console-poc.zip"
+mkdir -p "$root/cowork-plugin/dist"
+zip_path="$root/cowork-plugin/dist/sales-console-poc.zip"
 rm -f "$zip_path"
 (cd "$stage" && zip -qr "$zip_path" .)
 

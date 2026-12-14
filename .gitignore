@@ -1,7 +1,8 @@
 node_modules
 dist
 .env.local
-plugin/.mcp.json
+cowork-plugin/plugin/.mcp.json
+cowork-plugin/dist
 logs
 *.zip
 .vitest/

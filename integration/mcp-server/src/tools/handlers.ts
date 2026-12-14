@@ -65,7 +65,7 @@ function createQueryHandler(deps: ToolDeps, api: ApiClient): ToolHandler<"query_
   };
 }
 
-/** Shape of GET /api/debug/asset-log (packages/api/src/debug.ts). */
+/** Shape of GET /api/debug/asset-log (app/api/src/debug.ts). */
 interface AssetLogResponse {
   assets?: Record<string, Record<string, unknown>>;
   resource_timing?: Record<string, Record<string, unknown>>;

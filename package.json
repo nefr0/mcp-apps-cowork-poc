@@ -6,6 +6,8 @@
     "node": ">=24"
   },
   "workspaces": [
+    "app/*",
+    "integration/*",
     "packages/*",
     "e2e"
   ],
