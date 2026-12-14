@@ -1,8 +1,26 @@
 #!/usr/bin/env bash
 # Writes <repo>/.env.local (mode 0600) with production env for run-local.sh.
-# Usage: gen-secrets.sh [--force]. Never prints values.
-# `secret` CLI has no set verb, so DEMO_USER_PASSWORD lives in .env.local only.
+# Usage: PUBLIC_WEB_URL=https://<web-host> PUBLIC_MCP_URL=https://<mcp-host>/mcp \
+#        PUBLIC_AUTH_URL=https://<auth-host> bash deploy/gen-secrets.sh [--force]
+# Never prints values. DEMO_USER_PASSWORD lives in .env.local only.
 set -euo pipefail
+
+usage() {
+  cat >&2 <<'EOT'
+usage: PUBLIC_WEB_URL=... PUBLIC_MCP_URL=... PUBLIC_AUTH_URL=... bash deploy/gen-secrets.sh [--force]
+  PUBLIC_WEB_URL   public origin of the web app + API, no trailing slash (https://<web-host>)
+  PUBLIC_MCP_URL   public MCP endpoint including /mcp (https://<mcp-host>/mcp)
+  PUBLIC_AUTH_URL  public origin of the auth server, no trailing slash (https://<auth-host>)
+EOT
+  exit 1
+}
+
+for name in PUBLIC_WEB_URL PUBLIC_MCP_URL PUBLIC_AUTH_URL; do
+  if [[ -z "${!name:-}" ]]; then
+    echo "missing required env: $name" >&2
+    usage
+  fi
+done
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET="$REPO/.env.local"
@@ -41,9 +59,9 @@ const mintJwk = JSON.stringify(signingJwk("ES256"));
 
 const lines = [
   "NODE_ENV=production",
-  "PUBLIC_WEB_URL=https://mcpapps-web.nefro.dev",
-  "PUBLIC_MCP_URL=https://mcpapps-mcp.nefro.dev/mcp",
-  "PUBLIC_AUTH_URL=https://mcpapps-auth.nefro.dev",
+  `PUBLIC_WEB_URL=${process.env.PUBLIC_WEB_URL}`,
+  `PUBLIC_MCP_URL=${process.env.PUBLIC_MCP_URL}`,
+  `PUBLIC_AUTH_URL=${process.env.PUBLIC_AUTH_URL}`,
   `DEMO_USER_PASSWORD=${password}`,
   `OIDC_COOKIE_KEYS=${cookieKeys}`,
   `OIDC_JWKS_PRIVATE='${jwks}'`,
