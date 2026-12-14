@@ -1,19 +1,52 @@
 # Architecture
 
-Spec facts come from the MCP Apps extension (`io.modelcontextprotocol/ui`, spec 2026-01-26) and Claude connector docs, as recorded 2026-12-12. Cowork support for MCP Apps is not confirmed by any source. The POC is the test. Desktop chat is the control.
+Spec facts come from the MCP Apps extension (`io.modelcontextprotocol/ui`, spec 2026-01-26) and Claude connector docs, as recorded 2026-12-12. The POC is the test: what rendered, what did not and what is still unverified is tracked per claim in [limitations.md](limitations.md). Desktop chat is the control.
+
+## Layers
+
+The repo splits into five groups. Directory names match the groups, so the tree answers "what is mine and what is the integration" without reading code.
+
+| Layer | Directory | What it is | Your equivalent |
+| --- | --- | --- | --- |
+| (a) Existing app | `app/web`, `app/api`, `app/auth` | Stand-in for an enterprise app: React site, REST API, demo OIDC issuer | Your web app, your API, your identity provider |
+| (b) MCP integration | `integration/mcp-server`, `integration/mcp-shell` | Remote MCP server (tools, token minter, `ui://` resource) and the sandboxed shell view that frames your site | New code you add next to your app |
+| (c) Cowork plugin | `cowork-plugin/` | Upload tree, `build.sh`, zip in `dist/`. Points the host at the MCP URL only | A plugin zip you build once per MCP URL |
+| (d) Deploy | `deploy/` | Local run scripts, tunnel, secrets, smoke checks | Your own hosting and proxy |
+| (e) Tests | `e2e/` and unit tests beside each package | Playwright test host that plays the Claude host | Your CI |
+
+`packages/shared` is cross-cutting: bridge protocol, zod schemas, env loader. Layers (a) and (b) both import it.
+
+Honest trade-off: (a) is not untouched. `app/web` and `app/api` contain integration touchpoints. They are listed in [What your existing app must add](#what-your-existing-app-must-add).
+
+```mermaid
+flowchart LR
+  subgraph B["(b) integration"]
+    MCP["mcp-server"]
+    SHELL["mcp-shell"]
+  end
+  subgraph A["(a) existing app"]
+    WEB["web"]
+    API["api"]
+    AUTH["auth"]
+  end
+  C["(c) cowork-plugin"] -->|".mcp.json: MCP URL"| MCP
+  MCP -->|"REST + self-minted token"| API
+  SHELL <-->|"postMessage bridge"| WEB
+  MCP -->|"JWKS"| AUTH
+```
 
 ## Components
 
-| Component | Package | Port | Job |
+| Component | Path | Port | Job |
 | --- | --- | --- | --- |
-| MCP server | `packages/mcp-server` | 8812 | `/mcp` (stateless streamable HTTP), protected resource metadata, 13 tools, state store, token minter, JWKS, `ui://` resource |
-| Shell | `packages/mcp-shell` | - | Single HTML file served as `ui://sales-console/shell.html`. Runs the MCP Apps `App`, creates the website iframe, relays bridge messages |
-| Website | `packages/web` | 8811 (via api) | React app. Standalone, iframe and inline entries. Lazy routes Dashboard, Orders, Analytics, Settings |
-| API | `packages/api` | 8811 | `/api/*`, in-memory upload store, static website, asset log, dual-issuer JWT middleware, telemetry, link login |
-| Auth | `packages/auth` | 8813 | OIDC issuer (`oidc-provider`), users `alice` and `bob` |
+| MCP server | `integration/mcp-server` | 8812 | `/mcp` (stateless streamable HTTP), protected resource metadata, 13 tools, state store, token minter, JWKS, `ui://` resource |
+| Shell | `integration/mcp-shell` | - | Single HTML file served as `ui://sales-console/shell.html`. Runs the MCP Apps `App`, creates the website iframe, relays bridge messages |
+| Website | `app/web` | 8811 (via api) | React app. Standalone, iframe and inline entries. Lazy routes Dashboard, Orders, Analytics, Settings |
+| API | `app/api` | 8811 | `/api/*`, in-memory upload store, static website, asset log, dual-issuer JWT middleware, telemetry, link login |
+| Auth | `app/auth` | 8813 | OIDC issuer (`oidc-provider`), users `alice` and `bob` |
 | Shared | `packages/shared` | - | zod schemas, bridge protocol, `summarize()`, `loadEnv()`, ports (interfaces) |
 
-All three services listen on 127.0.0.1. A tunnel gives each a public HTTPS hostname. Public URLs come from env only.
+All three services listen on 127.0.0.1. A tunnel or reverse proxy gives each a public HTTPS hostname. Public URLs come from env only.
 
 ## Call graph
 
@@ -61,7 +94,7 @@ App-only tools use `_meta.ui.visibility: ["app"]`. Spec: a host MUST NOT list to
 
 - Model: `open_sales_console` declares `_meta.ui.resourceUri`, so the host renders the shell when the tool returns. Then `get_ui_status` confirms readiness if open returned `unconfirmed`.
 - Cowork: the plugin command `/sales-console-poc:open-console` calls `open_sales_console` with no questions and follows up with `get_ui_status`.
-- claude.ai web: the sales console tile on the Artifacts page (global entry point from the same tool). Details and caveats in [plugin/README.md](../plugin/README.md).
+- claude.ai web: the sales console tile on the Artifacts page (global entry point from the same tool). Details and caveats in [plugin.md](plugin.md) and [limitations.md](limitations.md).
 
 ## Shell resource
 
@@ -81,11 +114,11 @@ About `domain`:
 
 - Claude docs: the value is the first 32 hex characters of the SHA-256 of the connector URL, plus `.claudemcpcontent.com`.
 - The hash covers the exact URL string: scheme, path and any trailing slash. `https://x/mcp` and `https://x/mcp/` differ. Hash the URL configured for the connector.
-- The server computes it at startup from `PUBLIC_MCP_URL`. That value must match the URL in the generated `plugin/.mcp.json`, byte for byte.
+- The server computes it at startup from `PUBLIC_MCP_URL`. That value must match the URL in the `.mcp.json` generated by `cowork-plugin/build.sh`, byte for byte.
 - The website sends `frame-ancestors` with this exact host plus `https://claude.ai`. Never a wildcard `*.claudemcpcontent.com`. `FRAME_ANCESTORS` default is `https://claude.ai` plus the computed host.
 - Docs do not state URL normalization before hashing.
 
-Embedded sites (`frameDomains`) in Claude: for custom connectors only after the user allows the origin in the conversation, and only for a limited set of organizations. Whether a plugin-bundled connector counts as custom is not stated. If it is gated, the shell reports `iframe_no_hello` and inline mode is the fallback.
+Embedded sites (`frameDomains`) in Claude: for custom connectors only after the user allows the origin in the conversation, and only for a limited set of organizations. Docs do not say whether a plugin-bundled connector counts as custom; it rendered in the live test (see [limitations.md](limitations.md)). If it is gated, the shell reports `iframe_no_hello` and inline mode is the fallback.
 
 ## Bridge protocol
 
@@ -166,8 +199,28 @@ Headers: `/assets/*` gets `public, max-age=31536000, immutable`. `index.html` ge
 - `React.lazy` routes: Dashboard, Orders, Analytics, Settings.
 - Vendor split: react and charts (recharts) in separate chunks.
 - `build.manifest` on. Second entry `embed` for inline mode.
-- Acceptance: at least 6 hashed `.js` files in `packages/web/dist/assets`.
+- Acceptance: at least 6 hashed `.js` files in `app/web/dist/assets`.
 - Data: seeded generator, 5000 orders. Endpoints: `/api/me`, `/api/orders` (filters, paging), `/api/stats`, `/api/products`, `POST /api/actions/apply`.
+
+## What your existing app must add
+
+Checklist for an existing enterprise app that you want to show inside Claude as a full-page view. Everything else in `app/` is demo business logic. The file names point to the working code.
+
+| # | Where | What to add | POC code |
+| --- | --- | --- | --- |
+| 1 | Site response headers | `Content-Security-Policy: frame-ancestors https://claude.ai https://<hash>.claudemcpcontent.com`. Exact host, no wildcard. `<hash>` = first 32 hex of SHA-256 of the connector URL (see [Shell resource](#shell-resource)). Without it the frame stays blank | `app/api/src/static.ts` (`FRAME_ANCESTORS`) |
+| 2 | Site CORS | Allow the shell origin `https://<hash>.claudemcpcontent.com` and your own origin on API routes (inline mode only; iframe mode calls your API same-origin) | `app/api/src/cors.ts` |
+| 3 | Token handoff, MCP side | App-only tool (`_meta.ui.visibility: ["app"]`) that mints a short-lived JWT for the signed-in user. The MCP server holds a signing key and publishes it at `/.well-known/jwks.json` | `integration/mcp-server/src/tools/` (`mint_ui_token`), `src/http/issuer.ts` |
+| 4 | Token handoff, API side | Trust the MCP issuer next to your existing IdP: accept `iss` = MCP URL, `aud` = your API audience, verify against the MCP JWKS. Same `jose` checks as for your own tokens | `app/api/src/middleware/auth.ts`, [auth.md](auth.md) |
+| 5 | Bridge transport in the site | A transport that talks to the shell by `postMessage` to an exact origin: `hello`, `token:request`, `ready`, `failed`, `state:event`. Keep your app logic behind an interface so it also runs standalone | `app/web/src/transport/frame.ts`, `app/web/src/transport/index.ts`, protocol in `packages/shared/src/bridge.ts` |
+| 6 | Inline entry (optional) | A second bundle entry that mounts the app into the shell page without an iframe. Fallback when `frameDomains` is gated | `app/web/src/embed.tsx`, `app/web/src/transport/inline.ts` |
+| 7 | Command bridge | One component that applies host commands (`cmd`, `view:call`) to the live UI: set filters, navigate, read state. Needed for `set_ui_filters` and the view tools | `app/web/src/components/CommandBridge.tsx` |
+| 8 | Link login (optional) | Fallback sign-in through the default browser (`ui/open-link`): create code, user signs in elsewhere, frame polls once | `app/api/src/link.ts`, `app/web/src/pages/` |
+| 9 | File upload (optional) | Endpoint that takes raw bytes per user and sniffs the type by content. The model reads it with `get_uploaded_file` | `app/api/src/uploads.ts`, `app/web/src/components/UploadButton.tsx` |
+| 10 | Telemetry (optional) | Asset log and resource-timing endpoint to measure caching. Not needed in production | `app/api/src/assetlog.ts`, `app/api/src/debug.ts`, `app/api/src/telemetry.ts` |
+| 11 | Hosting | Three public HTTPS hostnames, byte-identical URLs in env and plugin. Do not let a CDN cache the assets if you need request logs (`Cloudflare-CDN-Cache-Control: no-store`) | [getting-started.md](getting-started.md) |
+
+Rows 1 to 5 are the minimum for a working full-page view. Rows 6 to 10 are optional. What does not work inside the frame (popups, downloads, cookies) is in [limitations.md](limitations.md).
 
 ## Environment variables
 
@@ -195,7 +248,7 @@ Names live in `.env.example`. Values never go in git. `deploy/gen-secrets.sh` wr
 
 | Decision | Why | Rejected |
 | --- | --- | --- |
-| Local processes plus tunnel | User decision: no VPS Caddy, no Docker. Iterate fast | Docker compose on the VPS behind Caddy |
+| Local processes plus tunnel or reverse proxy | Plain Node processes, no container stack. Iterate fast | Docker compose behind a proxy |
 | npm workspaces, Node 24, ESM, TypeScript strict | One install, shared types | Separate repos |
 | Own IdP with `oidc-provider` (CIMD plus DCR fallback) | Library, light, MIT. Claude picks CIMD only when metadata has `client_id_metadata_document_supported` and `none` in token auth methods | Keycloak (heavy JVM), Hydra (needs separate login app), mock-oauth2-server (test only) |
 | Token handoff for iframe auth | Docs show a server tool returning a short-lived token with app-only visibility, passed by postMessage to the site | Cookies in the iframe (need `ui.domain`, partitioned cookies, browser-dependent), OAuth popups (`window.open` does not open) |
@@ -211,12 +264,12 @@ Names live in `.env.example`. Values never go in git. `deploy/gen-secrets.sh` wr
 
 | # | Risk | Mitigation |
 | --- | --- | --- |
-| 1 | Host renders the view after the tool result (confirmed in Claude Cowork, E1) | `unconfirmed` path with a short `OPEN_WAIT_MS`, then `get_ui_status` with `wait_ms` 15000 |
-| 2 | `frameDomains` gated for custom connectors | `iframe_no_hello` after the 8 s watchdog, then inline mode |
+| 1 | Host renders the view after the tool result (confirmed in Claude Cowork, E1) | Resolved: `unconfirmed` path with a short `OPEN_WAIT_MS`, then `get_ui_status` with `wait_ms` 15000. See [limitations.md](limitations.md) |
+| 2 | `frameDomains` gated for custom connectors | Resolved for the tested setup: the nested iframe rendered. Fallback stays: `iframe_no_hello` after the 8 s watchdog, then inline mode. See [limitations.md](limitations.md) |
 | 3 | CIMD is experimental | DCR fallback stays on |
 | 4 | In-memory state | Restart means reconnect the connector |
 | 5 | Host rejects app `tools/call` while the originating call is in flight | `unconfirmed` path. Store records readiness anyway |
 | 6 | v2 SDK API names read from source only | Smoke-compile before building on them |
-| 7 | Remote tool timeout unknown | `OPEN_WAIT_MS` 1500, tunable. Claude Cowork returned `unconfirmed` after a 20 s wait and rendered only afterwards (E1). Docs state 45 s only for view-registered app tools |
-| 8 | Cowork may not render MCP Apps at all | Run the same tests in Desktop chat as control |
+| 7 | Remote tool timeout unknown | `OPEN_WAIT_MS` 1500, tunable. Claude Cowork returned `unconfirmed` after a 20 s wait and rendered only afterwards (E1). Docs state 45 s only for view-registered app tools. See [limitations.md](limitations.md) |
+| 8 | Cowork may not render MCP Apps at all | Resolved: Cowork rendered the view in the live test. Desktop chat control column not run. See [limitations.md](limitations.md) |
 | 9 | Tunnel hostnames change between runs | Needs stable hostnames: `ui.domain`, audiences and `.mcp.json` all derive from them |

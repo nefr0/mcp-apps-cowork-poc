@@ -1,5 +1,7 @@
 # @poc/e2e
 
+Layer (e), tests. See [Layers](../docs/architecture.md#layers).
+
 Browser tests for the whole stack. A test host page plays the Claude host: it opens the MCP server with a real access token, renders the shell, and exposes `window.hostApi` to the tests.
 
 ## Files

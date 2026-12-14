@@ -1,5 +1,7 @@
 # @poc/auth
 
+Layer (a), existing app: stand-in for your identity provider. Your own IdP replaces it. See [Layers](../../docs/architecture.md#layers) and [auth.md](../../docs/auth.md).
+
 OIDC issuer for the PoC (issue #1). Wraps `oidc-provider` 9.16.0 in an Express 5 host. Listens on PORT (default 8813). Issuer is `PUBLIC_AUTH_URL`.
 
 ## Files

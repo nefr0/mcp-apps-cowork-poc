@@ -1,5 +1,7 @@
 # @poc/mcp-server
 
+Layer (b), MCP integration: new code you add next to your app. See [Layers](../../docs/architecture.md#layers).
+
 The MCP server of the cowork POC. It exposes the model tools and the app-only UI tools over stateless
 streamable HTTP at `PUBLIC_MCP_URL` (default `http://localhost:8812/mcp`), checks the caller's OAuth
 access token, and mints the short-lived tokens the embedded website uses against the API.

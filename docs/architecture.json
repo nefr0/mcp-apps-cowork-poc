@@ -42,7 +42,7 @@
     },
     {
       "group": "Cloudflare",
-      "sub": "mcpapps-*.nefro.dev",
+      "sub": "<prefix>-*.<your-domain>",
       "border": "solid",
       "color": "slate",
       "icon": "cloud",
