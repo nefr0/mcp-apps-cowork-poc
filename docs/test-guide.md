@@ -7,13 +7,13 @@ Run from the repo root.
 | Command | What it covers |
 | --- | --- |
 | `npm install` | Installs all workspaces |
-| `npm run build --workspaces --if-present` | Builds every package. Check at least 6 hashed `.js` files in `packages/web/dist/assets` and one `packages/mcp-shell/dist/index.html` |
+| `npm run build --workspaces --if-present` | Builds every package. Check at least 6 hashed `.js` files in `app/web/dist/assets` and one `integration/mcp-shell/dist/index.html` |
 | `npm test --workspaces --if-present` | Unit and component tests (vitest) in each package |
 | `npm run typecheck --workspaces --if-present` | `tsc --noEmit` per package, sources and tests |
 | `npm run e2e` | Playwright specs against the test host in `e2e/` (host built on `ext-apps/app-bridge` plus an MCP client). Covers open (ready, failed, unconfirmed), state sync, `set_ui_filters`, handoff login, view tools (`listViewTools`/`callViewTool` through the app bridge, spec `view-tools.spec.ts`), upload and attach (`upload.spec.ts`; the test host reports `message: {text, image}`) |
 | `npm run tools:list -w @poc/e2e` | Starts the stack, gets a token by scripted PKCE, lists tools with `@modelcontextprotocol/client`. Exits 0 only with 8 model-visible and 5 app-only tools |
 | `bash deploy/run-local.sh` then `bash deploy/smoke.sh local` | Starts the three services (needs `.env.local`, logs and pids in `logs/`) and checks health on 8811, 8812, 8813, the `/mcp` 401 challenge, PRM and issuer. `bash deploy/stop-local.sh` stops them |
-| `bash deploy/smoke.sh public` | Same checks against the `PUBLIC_*` URLs through the tunnel |
+| `bash deploy/smoke.sh public` | Same checks against the `PUBLIC_*` URLs through your tunnel or reverse proxy |
 
 Key expectations:
 
@@ -34,32 +34,31 @@ Pinned: `@modelcontextprotocol/inspector` 2.18.0.
 
 The Inspector is only a partial MCP Apps host. It cannot answer host-behavior questions.
 
-## 3. Laptop run (real Claude)
+## 3. Run in real Claude
 
-Claude Cowork and Desktop run on the Windows laptop. The server runs on the coder box, so the laptop reaches it through the tunnel.
+Claude Cowork and Claude Desktop reach your server over public HTTPS, so the three services need public hostnames (tunnel or reverse proxy, see [getting-started.md](getting-started.md)). The machine running Claude and the machine running the services can differ.
 
-Setup on the coder box:
+Setup on the server machine:
 
 1. `npm install`
-2. `deploy/gen-secrets.sh`
-3. Set `PUBLIC_WEB_URL`, `PUBLIC_MCP_URL`, `PUBLIC_AUTH_URL` to the tunnel hostnames.
-4. `deploy/run-local.sh`
-5. `deploy/tunnel.sh` (tunnel tool: see the script)
-6. `deploy/smoke.sh`, then from the laptop: all three public hosts answer health 200, `/mcp` returns 401 with `resource_metadata`, auth discovery shows the public issuer.
-7. `deploy/build-plugin.sh`. Check the zip has one `.claude-plugin/plugin.json`, no secrets, and the `.mcp.json` URL equals `PUBLIC_MCP_URL`.
+2. `PUBLIC_WEB_URL=... PUBLIC_MCP_URL=... PUBLIC_AUTH_URL=... bash deploy/gen-secrets.sh` (the three URLs are your public hostnames)
+3. `bash deploy/run-local.sh`
+4. Expose the three ports: `bash deploy/tunnel.sh` or your own reverse proxy.
+5. `bash deploy/smoke.sh public`, then from the Claude machine: all three public hosts answer health 200, `/mcp` returns 401 with `resource_metadata`, auth discovery shows the public issuer.
+6. `PUBLIC_MCP_URL=https://<your-domain>/mcp bash cowork-plugin/build.sh`. Check the zip has one `.claude-plugin/plugin.json`, no secrets, and the `.mcp.json` URL equals `PUBLIC_MCP_URL`. Details: [plugin.md](plugin.md).
 
-Who drives the laptop:
+Who drives Claude:
 
 | Mode | How |
 | --- | --- |
-| User manual | User uploads the zip (Customize > Plugins > Add > Upload plugin), connects the connector, signs in as `alice`, pastes the test prompts, reports what happens, and sends screenshots |
-| Agent via ssh to the Windows laptop | Agent copies the zip over, drives the app where automation allows, and reads logs on the coder box (`LOG_DIR`). Any step that needs a visual check or a sign-in click stays with the user |
+| Manual | You upload the zip (Customize > Plugins > Add > Upload plugin), connect the connector, sign in as `alice`, paste the test prompts, note what happens and take screenshots |
+| Agent-assisted | An agent copies the zip over, drives the app where automation allows, and reads logs on the server machine (`LOG_DIR`). Any step that needs a visual check or a sign-in click stays with a human |
 
-Run every prompt in Cowork first, then repeat in Desktop chat as the control. Record results in [experiments.md](experiments.md).
+Run every prompt in Cowork first, then repeat in Desktop chat as the control. Record results in [experiments.md](experiments.md). Tested status per claim: [limitations.md](limitations.md).
 
 ### Restart note
 
-State is in memory and the tunnel may change. After any restart: rerun `deploy/run-local.sh` and `deploy/tunnel.sh`, then reconnect the connector in Claude. If a public URL changed, rebuild and re-upload the plugin, because the audience, `ui.domain` and `.mcp.json` all derive from `PUBLIC_MCP_URL`.
+State is in memory and the tunnel may change. After any restart: rerun `deploy/run-local.sh` and the tunnel or proxy, then reconnect the connector in Claude. If a public URL changed, rebuild and re-upload the plugin, because the audience, `ui.domain` and `.mcp.json` all derive from `PUBLIC_MCP_URL`.
 
 ## 4. Test prompts
 

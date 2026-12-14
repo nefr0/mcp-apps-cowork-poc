@@ -1,5 +1,7 @@
 # @poc/mcp-shell
 
+Layer (b), MCP integration: the sandboxed view that frames your site. See [Layers](../../docs/architecture.md#layers).
+
 The `ui://sales-console/shell.html` view. The Claude host renders it in a sandbox. It runs the MCP Apps `App`, shows the website in an iframe (or mounts it inline), and relays messages between the website and the MCP server and host.
 
 ## Files

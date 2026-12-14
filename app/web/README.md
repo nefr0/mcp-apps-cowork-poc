@@ -1,5 +1,7 @@
 # @poc/web
 
+Layer (a), existing app. Integration touchpoints: `src/transport/`, `src/embed.tsx`, `src/components/CommandBridge.tsx`. See [What your existing app must add](../../docs/architecture.md#what-your-existing-app-must-add).
+
 The sales console website: React single-page app that runs in three ways.
 
 - Standalone: opened directly in a browser. Signs in with its own PKCE login.
