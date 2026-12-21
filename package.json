@@ -1,7 +1,7 @@
 {
   "name": "mcp-apps-cowork-poc",
   "private": true,
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "engines": {
     "node": ">=24"

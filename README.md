@@ -123,3 +123,9 @@ Each workspace also has its own README.
 Report vulnerabilities privately: see [SECURITY.md](SECURITY.md). This is a POC with a demo identity provider; do not expose it with real data.
 
 Licensed under the MIT License: see [LICENSE](LICENSE).
+
+## License
+
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
+Licensed under [MITNC-1.0](LICENSE) (MIT + NO CLAUDE License).
